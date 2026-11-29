@@ -59,7 +59,7 @@ export default function IntroLoader() {
           <div className="mascot-wrap" style={{ background: '#1a0808' }}>
             <video
               ref={videoRef}
-              src="/maskot.mp4"
+              src="/maskot.webm"
               autoPlay
               playsInline
               loop={false}
