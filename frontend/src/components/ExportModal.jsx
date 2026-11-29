@@ -49,9 +49,10 @@ export default function ExportModal({ menfes, onClose, onPosted }) {
   // foto. URL-nya sudah MP4 berframe hasil Cloudinary.
   const [videoDownloading, setVideoDownloading] = useState(false);
   const [videoHilang, setVideoHilang] = useState(false);
-  // Caption diisi dari igCaption supaya menfes yang gagal tayang dan mau dicoba
-  // lagi tidak mengharuskan admin mengetik ulang teksnya.
-  const [caption, setCaption] = useState(menfes?.igCaption || '');
+  // Caption diisi dari igCaption kalau ada (menfes yang gagal dan mau dicoba
+  // lagi), kalau belum pernah dipost otomatis pakai isi pesan + -katt
+  const defaultCaption = menfes?.igCaption || (menfes?.message ? `${menfes.message}\n\n-katt` : '');
+  const [caption, setCaption] = useState(defaultCaption);
   // Teks pesan yang dibakar ke gambar. Dipisah dari menfes.message supaya
   // admin boleh merapikan teks untuk export tanpa menimpa menfess asli di
   // database — edit ini hidup selama modal terbuka, tutup modal = hilang.
