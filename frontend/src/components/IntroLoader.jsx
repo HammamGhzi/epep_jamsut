@@ -16,27 +16,17 @@ export default function IntroLoader() {
   const [visible, setVisible] = useState(true);
   const [phase,   setPhase]   = useState('logo');
   const startedRef = useRef(false);
-  const audioRef   = useRef(null);
+  const videoRef   = useRef(null);
 
   const handleLogoClick = () => {
     if (startedRef.current) return;
     startedRef.current = true;
 
-    // Unlock audio context tepat di dalam event klik
-    const audio = new Audio('/maskot-halo.mpeg');
-    audio.volume = 1;
-    audioRef.current = audio;
-
     setPhase('mascot');
 
-    // Audio delay pas tangan melambai
-    setTimeout(() => {
-      audio.play().catch(() => {});
-    }, AUDIO_DELAY);
-
-    // Fade out setelah GIF selesai sekali putar + sedikit hold
-    setTimeout(() => setPhase('closing'),  MASCOT_DURATION - 600);
-    setTimeout(() => setVisible(false),    MASCOT_DURATION);
+    // Fade out setelah video selesai (sekitar 4s + hold) lalu sembunyikan
+    setTimeout(() => setPhase('closing'), 5200);
+    setTimeout(() => setVisible(false),    5800);
   };
 
   if (!visible) return null;
@@ -61,11 +51,15 @@ export default function IntroLoader() {
       {(phase === 'mascot' || phase === 'closing') && (
         <>
           <div className="mascot-wrap">
-            <img
-              src="/maskot.gif"
-              alt="Maskot"
+            <video
+              ref={videoRef}
+              src="/maskot.mp4"
+              autoPlay
+              muted
+              playsInline
+              loop={false}
               className="mascot-img"
-              draggable={false}
+              style={{ objectFit: 'contain' }}
             />
           </div>
           <span className="intro-loader__dots" aria-hidden="true">
