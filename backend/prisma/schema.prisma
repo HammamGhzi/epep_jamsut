@@ -109,11 +109,12 @@ model Payment {
   id            String   @id @default(uuid())
   invoiceNumber String   @unique
   ipHash        String
-  amount        Int      // dalam Rupiah
+  amount        Int
   status        String   @default("PENDING")
-  checkoutUrl   String?  // URL halaman bayar DOKU
+  checkoutUrl   String?
   expiredAt     DateTime?
   paidAt        DateTime?
+  usedAt        DateTime? // kapan payment ini dipakai untuk kirim menfes
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 

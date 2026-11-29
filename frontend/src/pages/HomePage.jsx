@@ -407,6 +407,8 @@ export default function HomePage() {
       setVideo(null);
       setMusic(null);
       toast.success('Menfess terkirim! Menunggu persetujuan admin.');
+      // Tandai payment sudah dipakai (non-blocking)
+      paymentAPI.gunakanPayment().catch(() => {});
     } catch (err) {
       const msg = err.response?.data?.error || 'Gagal mengirim menfes. Coba lagi.';
       const is429 = err.response?.status === 429;

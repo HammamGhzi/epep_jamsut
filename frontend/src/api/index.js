@@ -88,6 +88,13 @@ export const paymentAPI = {
   cekStatusInvoice: (invoiceNumber) =>
     fetch(`${CHATBOT_BASE_URL}/payment/status/${invoiceNumber}`, { credentials: 'include' })
       .then(r => r.json()),
+
+  gunakanPayment: () =>
+    fetch(`${CHATBOT_BASE_URL}/payment/use`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+    }).then(r => r.json()),
 };
 
 // ─── Admin ────────────────────────────────────────────────────────────────

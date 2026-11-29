@@ -41,14 +41,14 @@ async function cekStatusBayar(req, res) {
       return res.json({ perluBayar: false, sudahBayar: false, sisaGratis: GRATIS_PER_HARI - jumlahKiriman });
     }
 
-    // Cek payment SUCCESS hari ini
+    // Cek payment SUCCESS hari ini yang belum dipakai
     const paymentSukses = await prisma.payment.findFirst({
-      where: { ipHash, status: 'SUCCESS', paidAt: { gte: awal } },
+      where: { ipHash, status: 'SUCCESS', paidAt: { gte: awal }, usedAt: null },
       orderBy: { paidAt: 'desc' },
     });
 
     if (paymentSukses) {
-      return res.json({ perluBayar: false, sudahBayar: true });
+      return res.json({ perluBayar: false, sudahBayar: true, paymentId: paymentSukses.id });
     }
 
     // Cek payment PENDING yang masih aktif
@@ -233,4 +233,35 @@ async function statusPayment(req, res) {
   }
 }
 
-module.exports = { cekStatusBayar, buatPayment, notifikasiPayment, statusPayment };
+/**
+ * POST /api/payment/use
+ * Tandai payment sudah dipakai setelah menfes berhasil dikirim
+ */
+async function gunakanPayment(req, res) {
+  try {
+    const ipHash = hashIp(req.ip);
+    if (!ipHash) return res.status(400).json({ error: 'IP tidak terdeteksi.' });
+
+    const awal = awalHariIniWib();
+
+    // Cari payment SUCCESS yang belum dipakai
+    const payment = await prisma.payment.findFirst({
+      where: { ipHash, status: 'SUCCESS', paidAt: { gte: awal }, usedAt: null },
+      orderBy: { paidAt: 'desc' },
+    });
+
+    if (!payment) return res.status(404).json({ error: 'Tidak ada payment yang bisa digunakan.' });
+
+    await prisma.payment.update({
+      where: { id: payment.id },
+      data: { usedAt: new Date() },
+    });
+
+    res.json({ success: true });
+  } catch (err) {
+    console.error('Gunakan payment error:', err);
+    res.status(500).json({ error: 'Gagal menandai payment.' });
+  }
+}
+
+module.exports = { cekStatusBayar, buatPayment, notifikasiPayment, statusPayment, gunakanPayment };
