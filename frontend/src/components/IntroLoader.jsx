@@ -24,9 +24,15 @@ export default function IntroLoader() {
 
     setPhase('mascot');
 
-    // Fade out setelah video selesai (sekitar 4s + hold) lalu sembunyikan
-    setTimeout(() => setPhase('closing'), 5200);
-    setTimeout(() => setVisible(false),    5800);
+    // Tunggu video selesai lalu fade out + sembunyikan
+    // Video durasi ~2.58s, beri sedikit hold lalu fade
+    const video = videoRef.current;
+    if (video) {
+      video.onended = () => {
+        setPhase('closing');
+        setTimeout(() => setVisible(false), 800);
+      };
+    }
   };
 
   if (!visible) return null;
@@ -55,7 +61,6 @@ export default function IntroLoader() {
               ref={videoRef}
               src="/maskot.mp4"
               autoPlay
-              muted
               playsInline
               loop={false}
               className="mascot-img"
