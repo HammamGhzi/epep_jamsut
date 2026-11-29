@@ -222,10 +222,38 @@ async function submitMenfes(req, res) {
       const jumlahHariIni = await prisma.menfes.count({
         where: { ipHash, createdAt: { gte: tengahMalamWib } },
       });
-      if (jumlahHariIni >= 3) {
-        return res.status(429).json({
-          error: 'Kamu sudah mengirim 3 menfes hari ini. Coba lagi besok.',
-        });
+
+      // Kalau payment aktif: gratis 1x, ke-2 dst harus sudah bayar
+      // Kalau payment tidak aktif: limit 3x seperti biasa
+      const paymentAktif = process.env.PAYMENT_ENABLED !== 'false';
+      const batasGratis = paymentAktif ? 1 : 3;
+
+      if (jumlahHariIni >= batasGratis) {
+        if (paymentAktif) {
+          // Cek apakah ada payment SUCCESS yang belum dipakai
+          const prismaPayment = require('../lib/prisma');
+          const WIB_MS = 7 * 60 * 60 * 1000;
+          const nowWib2 = now.getTime() + WIB_MS;
+          const awalWib = new Date(nowWib2 - (nowWib2 % (24 * 60 * 60 * 1000)) - WIB_MS);
+          const paymentOk = await prismaPayment.payment.findFirst({
+            where: { ipHash, status: 'SUCCESS', paidAt: { gte: awalWib }, usedAt: null },
+          });
+          if (!paymentOk) {
+            return res.status(429).json({
+              error: 'Kamu sudah mengirim 1 menfes gratis hari ini. Bayar Rp 1.000 untuk kirim lagi.',
+              perluBayar: true,
+            });
+          }
+          // Ada payment valid — tandai sudah dipakai
+          await prismaPayment.payment.update({
+            where: { id: paymentOk.id },
+            data: { usedAt: new Date() },
+          });
+        } else {
+          return res.status(429).json({
+            error: 'Kamu sudah mengirim 3 menfes hari ini. Coba lagi besok.',
+          });
+        }
       }
     }
 

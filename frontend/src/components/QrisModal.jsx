@@ -84,9 +84,22 @@ export default function QrisModal({ invoiceId, qrisImage, expiredAt, onSukses, o
               </div>
 
               {/* Loading indicator */}
-              <div className="flex items-center gap-2 text-xs text-ink-400 dark:text-ink-400">
-                <span className="w-2 h-2 bg-brand-400 rounded-full animate-pulse" />
-                Menunggu pembayaran...
+              <div className="flex flex-col items-center gap-2">
+                <div className="flex items-center gap-2 text-xs text-ink-400 dark:text-ink-400">
+                  <span className="w-2 h-2 bg-brand-400 rounded-full animate-pulse" />
+                  Menunggu pembayaran...
+                </div>
+                <p className="text-xs text-ink-400 dark:text-ink-400 text-center px-4">
+                  Status diperbarui otomatis. Jika sudah bayar, harap tunggu maksimal 1 menit.
+                </p>
+                <button
+                  onClick={pollStatus}
+                  className="text-xs px-3 py-1.5 rounded-lg border border-brand-300 dark:border-brand-600
+                             text-brand-700 dark:text-brand-300 hover:bg-brand-50 dark:hover:bg-brand-900
+                             transition-colors"
+                >
+                  Refresh status
+                </button>
               </div>
             </>
           )}
