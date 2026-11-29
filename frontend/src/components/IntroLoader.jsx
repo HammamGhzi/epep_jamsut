@@ -25,7 +25,7 @@ export default function IntroLoader() {
     setPhase('mascot');
 
     // Tunggu video selesai lalu fade out + sembunyikan
-    // Video durasi ~2.58s, beri sedikit hold lalu fade
+    // Video durasi ~2.58s, beri hold lalu fade ke menfess
     const video = videoRef.current;
     if (video) {
       video.onended = () => {
@@ -56,7 +56,7 @@ export default function IntroLoader() {
       {/* ── FASE MASKOT ───────────────────────────────────────────────── */}
       {(phase === 'mascot' || phase === 'closing') && (
         <>
-          <div className="mascot-wrap">
+          <div className="mascot-wrap" style={{ background: '#1a0808' }}>
             <video
               ref={videoRef}
               src="/maskot.mp4"
