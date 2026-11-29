@@ -10,23 +10,17 @@ export default function IntroLoader() {
   const [visible, setVisible] = useState(true);
   const [phase,   setPhase]   = useState('logo');
   const startedRef = useRef(false);
-  const videoRef   = useRef(null);
 
   const handleLogoClick = () => {
     if (startedRef.current) return;
     startedRef.current = true;
 
     setPhase('mascot');
+  };
 
-    // Tunggu video selesai lalu fade out + sembunyikan
-    // Video durasi ~2.58s, beri hold lalu fade ke menfess
-    const video = videoRef.current;
-    if (video) {
-      video.onended = () => {
-        setPhase('closing');
-        setTimeout(() => setVisible(false), 800);
-      };
-    }
+  const handleVideoEnd = () => {
+    setPhase('closing');
+    setTimeout(() => setVisible(false), 400);
   };
 
   if (!visible) return null;
@@ -57,6 +51,7 @@ export default function IntroLoader() {
               autoPlay
               playsInline
               loop={false}
+              onEnded={handleVideoEnd}
               className="mascot-img"
               style={{ objectFit: 'contain' }}
             />
