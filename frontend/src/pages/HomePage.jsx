@@ -410,9 +410,26 @@ export default function HomePage() {
       // Tandai payment sudah dipakai (non-blocking)
       paymentAPI.gunakanPayment().catch(() => {});
     } catch (err) {
-      const msg = err.response?.data?.error || 'Gagal mengirim menfes. Coba lagi.';
+      const data = err.response?.data;
+      const msg = data?.error || 'Gagal mengirim menfes. Coba lagi.';
       const is429 = err.response?.status === 429;
-      if (is429) {
+
+      if (is429 && data?.perluBayar) {
+        // Backend tolak karena belum bayar — tampilkan QRIS
+        try {
+          const payment = await paymentAPI.buatPayment().catch(() => null);
+          if (payment?.invoiceId && payment?.qrisImage) {
+            setQrisData({
+              invoiceId: payment.invoiceId,
+              qrisImage: payment.qrisImage,
+              expiredAt: payment.expiredAt,
+            });
+            pendingSubmit.current = data;
+            return;
+          }
+        } catch {}
+        toast.error('Perlu bayar dulu. Coba kirim lagi.');
+      } else if (is429) {
         setLimitAlert(msg);
       } else {
         toast.error(msg);
