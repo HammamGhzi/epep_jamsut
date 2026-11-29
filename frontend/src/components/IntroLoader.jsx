@@ -3,14 +3,8 @@ import './IntroLoader.css';
 
 // phase:
 //  'logo'    — logo muncul, nunggu klik
-//  'mascot'  — maskot jalan (GIF sekali putar)
+//  'mascot'  — maskot jalan (video)
 //  'closing' — fade out
-
-// GIF total 3060ms sekali putar.
-// Frame 6 (t=2160ms) = tangan mulai terangkat + mulut terbuka → audio mulai di sini
-const GIF_DURATION    = 3060;  // ms — satu kali putar penuh
-const AUDIO_DELAY     = 2160;  // ms — frame 6, tangan mulai melambai
-const MASCOT_DURATION = GIF_DURATION + 600; // fade out langsung setelah GIF selesai
 
 export default function IntroLoader() {
   const [visible, setVisible] = useState(true);
@@ -74,28 +68,5 @@ export default function IntroLoader() {
       )}
 
     </div>
-  );
-}
-
-/* ─────────────────────────────────────────────────────────────────────────────
-   MascotGif — tampilkan GIF sekali putar lalu freeze di frame terakhir
-   Caranya: setelah GIF_DURATION ms, ganti src ke PNG statis (frame terakhir)
-───────────────────────────────────────────────────────────────────────────── */
-function MascotGif() {
-  const [src, setSrc] = useState('/maskot.gif');
-
-  useEffect(() => {
-    // Setelah sekali putar penuh, freeze ke PNG statis
-    const t = setTimeout(() => setSrc('/maskot.png'), GIF_DURATION);
-    return () => clearTimeout(t);
-  }, []);
-
-  return (
-    <img
-      src={src}
-      alt="Maskot"
-      className="mascot-img"
-      draggable={false}
-    />
   );
 }
