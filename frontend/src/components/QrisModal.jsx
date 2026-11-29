@@ -18,7 +18,7 @@ export default function QrisModal({ invoiceId, qrisImage, expiredAt, onSukses, o
     return () => clearInterval(timer);
   }, [expiredAt]);
 
-  // Poll status pembayaran setiap 3 detik
+  // Poll status pembayaran setiap 8 detik
   const pollStatus = useCallback(async () => {
     if (status !== 'PENDING' || !invoiceId) return;
     try {
@@ -29,12 +29,14 @@ export default function QrisModal({ invoiceId, qrisImage, expiredAt, onSukses, o
       } else if (res.status === 'EXPIRED') {
         setStatus('EXPIRED');
       }
-    } catch {}
+    } catch (err) {
+      // Abaikan error 429 — tunggu interval berikutnya
+    }
   }, [invoiceId, status, onSukses]);
 
   useEffect(() => {
     if (status !== 'PENDING') return;
-    const timer = setInterval(pollStatus, 3000);
+    const timer = setInterval(pollStatus, 8000);
     return () => clearInterval(timer);
   }, [pollStatus, status]);
 

@@ -172,7 +172,8 @@ const globalLimiter = rateLimit({
   // dipoll tiap 60 detik per tab, dan tetap dilindungi helmet + CORS.
   // Rate limit submit/dst yang asli TIDAK disentuh.
   skip: (req) =>
-    req.method === 'GET' && req.path === '/api/site/status',
+    (req.method === 'GET' && req.path === '/api/site/status') ||
+    (req.method === 'GET' && req.path.startsWith('/api/payment/status')),
 });
 app.use(globalLimiter);
 
