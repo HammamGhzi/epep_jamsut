@@ -4,6 +4,7 @@ import { menfesAPI, siteAPI, paymentAPI } from '../api';
 import { TEMPLATES, getTemplateById } from '../config/templates';
 import TemplatePreview from '../components/TemplatePreview';
 import MusicPicker from '../components/MusicPicker';
+import QrisModal from '../components/QrisModal';
 
 const MAX_CHARS = 500;
 
@@ -330,6 +331,11 @@ export default function HomePage() {
   // Pantau apakah status PERNAH sukses, tanpa membaca state lama yang basi.
   const pernahTahu = useRef(false);
 
+  // State QRIS modal
+  const [qrisData, setQrisData] = useState(null); // { invoiceId, qrisImage, expiredAt }
+  // Data form yang pending dikirim setelah bayar
+  const pendingSubmit = useRef(null);
+
   const selectedTemplate = getTemplateById(selectedTemplateId);
   const remaining = MAX_CHARS - message.length;
 
@@ -370,72 +376,20 @@ export default function HomePage() {
     };
   }, [ulangCek]);
 
-  // Handle redirect balik dari DOKU setelah pembayaran
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const paymentStatus = params.get('payment');
-    const invoiceNumber = params.get('inv');
+  // Handle redirect balik dari DOKU (tidak dipakai lagi, diganti modal QRIS)
+  useEffect(() => {}, []);
 
-    if (paymentStatus === 'success' && invoiceNumber) {
-      // Poll status payment sampai SUCCESS atau timeout
-      let attempts = 0;
-      const poll = setInterval(async () => {
-        attempts++;
-        try {
-          const res = await paymentAPI.cekStatusInvoice(invoiceNumber);
-          if (res.status === 'SUCCESS') {
-            clearInterval(poll);
-            toast.success('Pembayaran berhasil! Silakan kirim menfesmu sekarang.');
-            // Bersihkan query params
-            window.history.replaceState({}, '', window.location.pathname);
-          }
-        } catch {}
-        if (attempts >= 10) clearInterval(poll);
-      }, 2000);
-    } else if (paymentStatus === 'failed') {
-      toast.error('Pembayaran gagal atau dibatalkan. Coba lagi.');
-      window.history.replaceState({}, '', window.location.pathname);
-    }
-  }, []);
-
-  async function handleSubmit(e) {
-    e.preventDefault();
-    const trimmed = message.trim();
-    if (trimmed.length < 5) {
-      toast.error('Pesan minimal 5 karakter ya!');
-      return;
-    }
-
-    setSubmitting(true);
+  // Fungsi kirim menfes (dipanggil langsung atau setelah bayar)
+  async function kirimMenfes(data) {
+    const { trimmed, fotos, video, music, selectedTemplate } = data;
     try {
-      // Cek apakah perlu bayar dulu
-      const statusBayar = await paymentAPI.cekStatus().catch(() => null);
-      if (statusBayar?.perluBayar) {
-        // Buat invoice dan redirect ke halaman bayar DOKU
-        const payment = await paymentAPI.buatPayment().catch(() => null);
-        if (payment?.checkoutUrl) {
-          setSubmitting(false);
-          window.location.href = payment.checkoutUrl;
-          return;
-        } else {
-          toast.error('Gagal membuat halaman pembayaran. Coba lagi.');
-          setSubmitting(false);
-          return;
-        }
-      }
       if (fotos.length || video) {
-        // FormData: teks + byte lampiran dalam satu request. Field yang dikirim
-        // identik dengan jalur JSON — bedanya cuma pembungkusnya. Nama field
-        // foto diulang; server membacanya dengan getAll.
         const form = new FormData();
         form.append('message', trimmed);
         form.append('senderInfo', selectedTemplate.name);
         for (const f of fotos) form.append('foto', f, f.name);
         if (video) form.append('video', video, video.name);
-        // Lagu dikirim sebagai string JSON (FormData hanya menyimpan teks).
         if (music) form.append('music', JSON.stringify(music));
-        // Video sampai 25 MB, empat foto bisa 20 MB. Timeout 10 detik default
-        // tidak masuk akal untuk unggahan sebesar itu di koneksi lambat.
         await menfesAPI.submit(form, {
           timeout: video ? 180000 : fotos.length ? 60000 : 30000,
         });
@@ -443,7 +397,6 @@ export default function HomePage() {
         await menfesAPI.submit({
           message: trimmed,
           senderInfo: selectedTemplate.name,
-          // Lagu hanya ikut kalau dipilih; tanpa pilihan, field tidak dikirim.
           ...(music ? { music } : {}),
         });
       }
@@ -462,6 +415,67 @@ export default function HomePage() {
       } else {
         toast.error(msg);
       }
+    }
+  }
+
+  // Dipanggil QrisModal saat pembayaran sukses
+  async function handleBayarSukses() {
+    setQrisData(null);
+    if (pendingSubmit.current) {
+      setSubmitting(true);
+      await kirimMenfes(pendingSubmit.current);
+      pendingSubmit.current = null;
+      setSubmitting(false);
+    }
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    const trimmed = message.trim();
+    if (trimmed.length < 5) {
+      toast.error('Pesan minimal 5 karakter ya!');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      // Cek apakah perlu bayar dulu
+      const statusBayar = await paymentAPI.cekStatus().catch(() => null);
+      if (statusBayar?.perluBayar) {
+        setSubmitting(false);
+
+        // Kalau ada invoice pending sebelumnya, tampilkan langsung
+        if (statusBayar.invoiceId && statusBayar.qrisImage) {
+          setQrisData({
+            invoiceId: statusBayar.invoiceId,
+            qrisImage: statusBayar.qrisImage,
+            expiredAt: statusBayar.expiredAt,
+          });
+        } else {
+          // Buat invoice baru
+          const payment = await paymentAPI.buatPayment().catch(() => null);
+          if (payment?.invoiceId && payment?.qrisImage) {
+            setQrisData({
+              invoiceId: payment.invoiceId,
+              qrisImage: payment.qrisImage,
+              expiredAt: payment.expiredAt,
+            });
+          } else {
+            toast.error('Gagal membuat pembayaran. Coba lagi.');
+            return;
+          }
+        }
+
+        // Simpan data form supaya bisa dikirim setelah bayar
+        pendingSubmit.current = { trimmed, fotos, video, music, selectedTemplate };
+        return;
+      }
+
+      // Tidak perlu bayar — kirim langsung
+      await kirimMenfes({ trimmed, fotos, video, music, selectedTemplate });
+    } catch (err) {
+      const msg = err.response?.data?.error || 'Gagal mengirim menfes. Coba lagi.';
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
@@ -1001,6 +1015,17 @@ export default function HomePage() {
       </main>
 
       <FooterBawah />
+
+      {/* Modal QRIS Payment */}
+      {qrisData && (
+        <QrisModal
+          invoiceId={qrisData.invoiceId}
+          qrisImage={qrisData.qrisImage}
+          expiredAt={qrisData.expiredAt}
+          onSukses={handleBayarSukses}
+          onTutup={() => { setQrisData(null); pendingSubmit.current = null; }}
+        />
+      )}
     </div>
   );
 }

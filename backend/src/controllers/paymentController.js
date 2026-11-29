@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const prisma = require('../lib/prisma');
 
-const DOKU_BASE_URL = 'https://api.doku.com';
+const DONGTUBE_BASE_URL = 'https://dongtube.us.ci';
 const HARGA_MENFES = 1000; // Rp 1.000
 const GRATIS_PER_HARI = 1; // Kiriman pertama gratis
 
@@ -18,31 +18,12 @@ function awalHariIniWib() {
 }
 
 /**
- * Buat signature DOKU Non-SNAP
- * Digest = Base64(SHA256(minified JSON body))
- * Component = Client-Id\nRequest-Id\nRequest-Timestamp\nRequest-Target\nDigest
- * Signature = HMACSHA256=Base64(HMAC-SHA256(component, secretKey))
- */
-function buatSignature(clientId, secretKey, requestId, timestamp, path, bodyStr) {
-  const digest = crypto.createHash('sha256').update(bodyStr, 'utf8').digest('base64');
-  const component = [
-    `Client-Id:${clientId}`,
-    `Request-Id:${requestId}`,
-    `Request-Timestamp:${timestamp}`,
-    `Request-Target:${path}`,
-    `Digest:${digest}`,
-  ].join('\n');
-  const signature = 'HMACSHA256=' + crypto.createHmac('sha256', secretKey).update(component, 'utf8').digest('base64');
-  return { signature, digest };
-}
-
-/**
  * GET /api/payment/check
  * Cek apakah IP perlu bayar untuk kiriman berikutnya
  */
 async function cekStatusBayar(req, res) {
   try {
-    // Feature flag — kalau payment belum aktif, selalu return tidak perlu bayar
+    // Feature flag
     if (process.env.PAYMENT_ENABLED === 'false') {
       return res.json({ perluBayar: false, sudahBayar: false });
     }
@@ -60,6 +41,7 @@ async function cekStatusBayar(req, res) {
       return res.json({ perluBayar: false, sudahBayar: false, sisaGratis: GRATIS_PER_HARI - jumlahKiriman });
     }
 
+    // Cek payment SUCCESS hari ini
     const paymentSukses = await prisma.payment.findFirst({
       where: { ipHash, status: 'SUCCESS', paidAt: { gte: awal } },
       orderBy: { paidAt: 'desc' },
@@ -69,6 +51,7 @@ async function cekStatusBayar(req, res) {
       return res.json({ perluBayar: false, sudahBayar: true });
     }
 
+    // Cek payment PENDING yang masih aktif
     const paymentPending = await prisma.payment.findFirst({
       where: { ipHash, status: 'PENDING', expiredAt: { gt: new Date() } },
       orderBy: { createdAt: 'desc' },
@@ -78,8 +61,9 @@ async function cekStatusBayar(req, res) {
       return res.json({
         perluBayar: true,
         sudahBayar: false,
-        checkoutUrl: paymentPending.checkoutUrl,
-        invoiceNumber: paymentPending.invoiceNumber,
+        invoiceId: paymentPending.invoiceNumber,
+        qrisImage: paymentPending.checkoutUrl,
+        expiredAt: paymentPending.expiredAt,
       });
     }
 
@@ -92,11 +76,10 @@ async function cekStatusBayar(req, res) {
 
 /**
  * POST /api/payment/create
- * Buat invoice DOKU dan return URL checkout
+ * Buat invoice QRIS via Dongtube
  */
 async function buatPayment(req, res) {
   try {
-    // Feature flag — set PAYMENT_ENABLED=false di env untuk pause
     if (process.env.PAYMENT_ENABLED === 'false') {
       return res.status(503).json({ error: 'Fitur pembayaran belum aktif.' });
     }
@@ -104,71 +87,47 @@ async function buatPayment(req, res) {
     const ipHash = hashIp(req.ip);
     if (!ipHash) return res.status(400).json({ error: 'IP tidak terdeteksi.' });
 
-    const clientId = process.env.DOKU_CLIENT_ID;
-    const secretKey = process.env.DOKU_SECRET_KEY;
+    const apiKey = process.env.DONGTUBE_API_KEY;
+    if (!apiKey) return res.status(500).json({ error: 'Konfigurasi payment belum lengkap.' });
 
-    if (!clientId || !secretKey) {
-      return res.status(500).json({ error: 'Konfigurasi payment belum lengkap.' });
-    }
-
-    const invoiceNumber = `HF-${Date.now()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
-    const requestId = crypto.randomUUID();
-    const timestamp = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
-    const path = '/checkout/v1/payment';
-    const expiredAt = new Date(Date.now() + 60 * 60 * 1000); // 60 menit
-
-    const frontendUrl = process.env.FRONTEND_URL || 'https://harkatfess.vercel.app';
-    const backendUrl = process.env.BACKEND_URL || 'https://menfs.onrender.com';
-
-    const body = {
-      order: {
-        amount: HARGA_MENFES,
-        invoice_number: invoiceNumber,
-        callback_url: `${backendUrl}/api/payment/notification`,
-      },
-      payment: {
-        payment_due_date: 60,
-      },
-    };
-
-    const bodyStr = JSON.stringify(body);
-    const { signature } = buatSignature(clientId, secretKey, requestId, timestamp, path, bodyStr);
-
-    const response = await fetch(`${DOKU_BASE_URL}${path}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Client-Id': clientId,
-        'Request-Id': requestId,
-        'Request-Timestamp': timestamp,
-        'Signature': signature,
-      },
-      body: bodyStr,
-      signal: AbortSignal.timeout(10000),
-    });
+    // Buat invoice QRIS di Dongtube
+    const response = await fetch(
+      `${DONGTUBE_BASE_URL}/api/v1/invoice/create?amount=${HARGA_MENFES}`,
+      {
+        headers: { 'X-API-Key': apiKey },
+        signal: AbortSignal.timeout(10000),
+      }
+    );
 
     const data = await response.json();
 
-    if (!response.ok || !data.response?.payment?.url) {
-      console.error('DOKU error status:', response.status);
-      console.error('DOKU error body:', JSON.stringify(data));
-      return res.status(502).json({ error: 'Gagal membuat halaman pembayaran.' });
+    if (!response.ok || !data.success || !data.invoice_id) {
+      console.error('Dongtube error:', data);
+      return res.status(502).json({ error: 'Gagal membuat invoice pembayaran.' });
     }
 
-    const checkoutUrl = data.response.payment.url;
+    // qris_image adalah path relatif, gabungkan dengan base URL
+    const qrisImage = `${DONGTUBE_BASE_URL}${data.qris_image}`;
+    const expiredAt = new Date(data.expired_at);
 
+    // Simpan ke database
     await prisma.payment.create({
       data: {
-        invoiceNumber,
+        invoiceNumber: data.invoice_id,
         ipHash,
         amount: HARGA_MENFES,
         status: 'PENDING',
-        checkoutUrl,
+        checkoutUrl: qrisImage, // simpan URL gambar QRIS di field ini
         expiredAt,
       },
     });
 
-    res.json({ checkoutUrl, invoiceNumber });
+    res.json({
+      invoiceId: data.invoice_id,
+      qrisImage,
+      amount: data.amount,
+      expiredAt: data.expired_at,
+    });
   } catch (err) {
     console.error('Buat payment error:', err);
     res.status(500).json({ error: 'Gagal membuat pembayaran.' });
@@ -177,36 +136,49 @@ async function buatPayment(req, res) {
 
 /**
  * POST /api/payment/notification
- * Webhook dari DOKU setelah pembayaran
+ * Webhook dari Dongtube setelah pembayaran lunas
  */
 async function notifikasiPayment(req, res) {
   try {
-    const { order, transaction } = req.body || {};
-    const invoiceNumber = order?.invoice_number;
-    const transactionStatus = transaction?.status;
+    const apiKey = process.env.DONGTUBE_API_KEY;
+    const rawBody = req.rawBody || JSON.stringify(req.body);
 
-    if (!invoiceNumber) return res.status(400).json({ error: 'Invoice tidak valid.' });
+    // Verifikasi signature
+    if (apiKey) {
+      const expected = 'sha256=' + crypto
+        .createHmac('sha256', apiKey)
+        .update(rawBody)
+        .digest('hex');
+      const received = req.headers['x-signature'];
+      if (received && expected !== received) {
+        console.warn('[Payment] Signature tidak valid, abaikan webhook');
+        return res.sendStatus(401);
+      }
+    }
 
-    const payment = await prisma.payment.findUnique({ where: { invoiceNumber } });
+    const { invoice_id, status } = req.body || {};
+    if (!invoice_id) return res.status(400).json({ error: 'Invoice ID tidak ada.' });
+
+    const payment = await prisma.payment.findUnique({ where: { invoiceNumber: invoice_id } });
     if (!payment) return res.status(404).json({ error: 'Payment tidak ditemukan.' });
 
-    let status = payment.status;
+    let newStatus = payment.status;
     let paidAt = payment.paidAt;
 
-    if (transactionStatus === 'SUCCESS') {
-      status = 'SUCCESS';
+    if (status === 'paid') {
+      newStatus = 'SUCCESS';
       paidAt = new Date();
-    } else if (transactionStatus === 'FAILED' || transactionStatus === 'EXPIRED') {
-      status = transactionStatus;
+    } else if (status === 'expired') {
+      newStatus = 'EXPIRED';
     }
 
     await prisma.payment.update({
-      where: { invoiceNumber },
-      data: { status, paidAt },
+      where: { invoiceNumber: invoice_id },
+      data: { status: newStatus, paidAt },
     });
 
-    console.log(`[Payment] ${invoiceNumber} → ${status}`);
-    res.json({ message: 'OK' });
+    console.log(`[Payment] ${invoice_id} → ${newStatus}`);
+    res.sendStatus(200);
   } catch (err) {
     console.error('Notifikasi payment error:', err);
     res.status(500).json({ error: 'Gagal proses notifikasi.' });
@@ -214,8 +186,8 @@ async function notifikasiPayment(req, res) {
 }
 
 /**
- * GET /api/payment/status/:invoiceNumber
- * Cek status payment tertentu
+ * GET /api/payment/status/:invoiceId
+ * Poll status payment dari frontend
  */
 async function statusPayment(req, res) {
   try {
@@ -225,6 +197,33 @@ async function statusPayment(req, res) {
     const payment = await prisma.payment.findUnique({ where: { invoiceNumber } });
     if (!payment || payment.ipHash !== ipHash) {
       return res.status(404).json({ error: 'Payment tidak ditemukan.' });
+    }
+
+    // Kalau masih PENDING, cek langsung ke Dongtube
+    if (payment.status === 'PENDING') {
+      const apiKey = process.env.DONGTUBE_API_KEY;
+      if (apiKey) {
+        try {
+          const r = await fetch(
+            `${DONGTUBE_BASE_URL}/api/v1/invoice/status?invoice_id=${invoiceNumber}`,
+            { headers: { 'X-API-Key': apiKey }, signal: AbortSignal.timeout(5000) }
+          );
+          const d = await r.json();
+          if (d.status === 'paid') {
+            await prisma.payment.update({
+              where: { invoiceNumber },
+              data: { status: 'SUCCESS', paidAt: new Date() },
+            });
+            return res.json({ status: 'SUCCESS', invoiceNumber });
+          } else if (d.status === 'expired') {
+            await prisma.payment.update({
+              where: { invoiceNumber },
+              data: { status: 'EXPIRED' },
+            });
+            return res.json({ status: 'EXPIRED', invoiceNumber });
+          }
+        } catch {}
+      }
     }
 
     res.json({ status: payment.status, invoiceNumber });
