@@ -578,6 +578,8 @@ const FAQ = [
       'biaya 1000',
       'harga 1000',
       'menfes rp 1000',
+      'kok harus bayar',
+      'kenapa menfes berbayar sekarang',
     ],
     jawaban:
       'Menfes pertama setiap hari gratis. Untuk kiriman ke-2 dan seterusnya dikenakan biaya Rp 1.000 per kiriman.\n\nCara bayar:\n1. Klik Kirim seperti biasa\n2. Muncul QR code QRIS\n3. Scan pakai aplikasi dompet digital (GoPay, OVO, Dana, dll)\n4. Bayar Rp 1.000\n5. Menfes langsung terkirim setelah pembayaran berhasil\n\nKuota gratis reset setiap tengah malam WIB.',
