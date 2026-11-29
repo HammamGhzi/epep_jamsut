@@ -92,7 +92,7 @@ async function buatPayment(req, res) {
 
     // Buat invoice QRIS di Dongtube
     const response = await fetch(
-      `${DONGTUBE_BASE_URL}/api/v1/invoice/create?amount=${HARGA_MENFES}`,
+      `${DONGTUBE_BASE_URL}/api/v1/invoice?amount=${HARGA_MENFES}`,
       {
         headers: { 'X-API-Key': apiKey },
         signal: AbortSignal.timeout(10000),
