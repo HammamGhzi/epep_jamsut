@@ -551,6 +551,42 @@ const FAQ = [
   },
   {
     pertanyaan: [
+      'bayar menfes',
+      'kenapa harus bayar',
+      'menfes berbayar',
+      'biaya kirim menfes',
+      'harga menfes',
+      'bayar berapa',
+      'gratis ngga',
+      'menfes gratis',
+      'cara bayar menfes',
+      'payment menfes',
+      'qris menfes',
+      'scan qr menfes',
+      'cara kirim menfes berbayar',
+      'kenapa muncul qris',
+      'muncul qr code',
+    ],
+    jawaban:
+      'Menfes pertama setiap hari gratis. Untuk kiriman ke-2 dan seterusnya dikenakan biaya Rp 1.000 per kiriman.\n\nCara bayar:\n1. Klik Kirim seperti biasa\n2. Muncul QR code QRIS\n3. Scan pakai aplikasi dompet digital (GoPay, OVO, Dana, dll)\n4. Bayar Rp 1.000\n5. Menfes langsung terkirim setelah pembayaran berhasil\n\nKuota gratis reset setiap tengah malam WIB.',
+  },
+  {
+    pertanyaan: [
+      'pembayaran gagal',
+      'qris tidak bisa discan',
+      'qr code error',
+      'udah bayar tapi belum terkirim',
+      'sudah bayar tapi menfes belum masuk',
+      'bayar tapi gagal',
+      'qris kedaluwarsa',
+      'qr expired',
+      'pembayaran timeout',
+    ],
+    jawaban:
+      'Kalau sudah bayar tapi menfes belum terkirim, klik tombol "Refresh status" di halaman QR code. Status diperbarui otomatis, tapi kadang butuh waktu hingga 1 menit.\n\nKalau QR code kedaluwarsa, tutup dan klik Kirim lagi untuk buat QR code baru.',
+  },
+  {
+    pertanyaan: [
       'halo',
       'hai',
       'hi',

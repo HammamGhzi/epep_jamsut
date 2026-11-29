@@ -723,9 +723,16 @@ export default function AdminDashboardPage() {
                             <p className="text-[10px] font-mono font-bold text-ink-200 tracking-widest uppercase">
                               Info Pengirim
                             </p>
-                            <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full border bg-ink-700 border-ink-500 text-parchment-300">
-                              {tmpl.badge}
-                            </span>
+                            <div className="flex items-center gap-1.5">
+                              {item.berbayar && (
+                                <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full border bg-green-900 border-green-600 text-green-300">
+                                  Berbayar
+                                </span>
+                              )}
+                              <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full border bg-ink-700 border-ink-500 text-parchment-300">
+                                {tmpl.badge}
+                              </span>
+                            </div>
                           </div>
                           {item.senderName && (
                             <p className="text-xs text-parchment-400 font-mono">

@@ -68,8 +68,19 @@ export const siteAPI = {
 
 // ─── Chatbot FAQ ──────────────────────────────────────────────────────────
 export const chatbotAPI = {
-  tanya: (pertanyaan) =>
-    api.post(`${CHATBOT_BASE_URL}/chatbot`, { pertanyaan }),
+  // Retry otomatis 1x kalau gagal (handle cold start Render free tier)
+  tanya: async (pertanyaan) => {
+    try {
+      return await api.post(`${CHATBOT_BASE_URL}/chatbot`, { pertanyaan });
+    } catch (err) {
+      // Kalau timeout atau network error, tunggu 3 detik lalu retry sekali
+      if (!err.response || err.code === 'ECONNABORTED') {
+        await new Promise(r => setTimeout(r, 3000));
+        return api.post(`${CHATBOT_BASE_URL}/chatbot`, { pertanyaan });
+      }
+      throw err;
+    }
+  },
 };
 
 // ─── Payment DOKU ─────────────────────────────────────────────────────────

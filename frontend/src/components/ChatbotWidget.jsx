@@ -52,7 +52,7 @@ export default function ChatbotWidget() {
     } catch {
       setPesan((prev) => [
         ...prev,
-        { dari: 'bot', teks: 'Waduh, ada gangguan koneksi. Coba lagi ya!' },
+        { dari: 'bot', teks: 'Koneksi ke server sedang lambat. Coba kirim pertanyaan lagi ya.' },
       ]);
     } finally {
       setLoading(false);
