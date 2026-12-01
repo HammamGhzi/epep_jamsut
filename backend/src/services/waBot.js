@@ -3,6 +3,7 @@ const {
   useMultiFileAuthState,
   DisconnectReason,
   generateWAMessageFromContent,
+  fetchLatestWaWebVersion,
 } = require('@whiskeysockets/baileys');
 const qrcode = require('qrcode-terminal');
 const pino = require('pino');
@@ -179,13 +180,22 @@ async function initWa() {
 
   try {
     const { state, saveCreds } = await useMultiFileAuthState(SESSION_PATH);
-    
-    sock = makeWASocket({
+
+    // Sejak 2026-11-30 WA menolak versi bawaan Baileys dengan 405 sebelum QR.
+    const opsiSocket = {
       auth: state,
       printQRInTerminal: true,
       logger: pino({ level: 'silent' }),
       browser: ['Harkat Nekat Menfes', 'Chrome', '1.0.0'],
-    });
+    };
+    try {
+      const { version } = await fetchLatestWaWebVersion();
+      if (Array.isArray(version)) opsiSocket.version = version;
+    } catch (err) {
+      console.warn('⚠️  Gagal ambil versi WA Web terbaru, pakai versi bawaan:', err.message);
+    }
+
+    sock = makeWASocket(opsiSocket);
 
     sock.ev.on('connection.update', (update) => {
       const { connection, lastDisconnect, qr } = update;
