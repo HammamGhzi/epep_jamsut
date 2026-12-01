@@ -53,6 +53,7 @@ export default function ExportModal({ menfes, onClose, onPosted }) {
   // lagi), kalau belum pernah dipost otomatis pakai isi pesan + -katt
   const defaultCaption = menfes?.igCaption || (menfes?.message ? `${menfes.message}\n\n-katt` : '');
   const [caption, setCaption] = useState(defaultCaption);
+  const [salinCaptionMemuat, setSalinCaptionMemuat] = useState(false);
   // Teks pesan yang dibakar ke gambar. Dipisah dari menfes.message supaya
   // admin boleh merapikan teks untuk export tanpa menimpa menfess asli di
   // database — edit ini hidup selama modal terbuka, tutup modal = hilang.
@@ -83,6 +84,35 @@ export default function ExportModal({ menfes, onClose, onPosted }) {
   // dihitung dari sisa ruang di dalam body ini — bukan angka tetap — supaya
   // ikut sebesar mungkin tanpa menabrak kolom controls.
   const [box, setBox] = useState({ w: 0, h: 0 });
+
+  const salinCaption = async () => {
+    const teks = caption;
+    if (!teks) {
+      toast.error('Caption kosong.');
+      return;
+    }
+    try {
+      setSalinCaptionMemuat(true);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(teks);
+      } else {
+        const el = document.createElement('textarea');
+        el.value = teks;
+        el.style.position = 'fixed';
+        el.style.opacity = '0';
+        document.body.appendChild(el);
+        el.focus();
+        el.select();
+        document.execCommand('copy');
+        document.body.removeChild(el);
+      }
+      toast.success('Caption disalin.');
+    } catch {
+      toast.error('Gagal menyalin caption.');
+    } finally {
+      setSalinCaptionMemuat(false);
+    }
+  };
 
   // Desktop mengikuti breakpoint `sm` (640px) lewat listener, bukan
   // window.innerWidth yang dibaca sekali saat render: kalau jendela di-resize
@@ -1019,17 +1049,28 @@ export default function ExportModal({ menfes, onClose, onPosted }) {
 
           {/* Caption Instagram */}
           <div className="bg-ink-800 border border-ink-600 rounded-xl p-3">
-            <div className="flex justify-between items-baseline mb-1.5">
+            <div className="flex justify-between items-baseline mb-1.5 gap-2">
               <p className="text-[10px] font-mono font-bold text-ink-200 tracking-widest uppercase">
                 Caption Instagram
               </p>
-              <span
-                className={`text-[10px] font-mono ${
-                  caption.length > BATAS_CAPTION ? 'text-red-400' : 'text-ink-200'
-                }`}
-              >
-                {caption.length}/{BATAS_CAPTION}
-              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <span
+                  className={`text-[10px] font-mono ${
+                    caption.length > BATAS_CAPTION ? 'text-red-400' : 'text-ink-200'
+                  }`}
+                >
+                  {caption.length}/{BATAS_CAPTION}
+                </span>
+                <button
+                  type="button"
+                  onClick={salinCaption}
+                  disabled={salinCaptionMemuat || !caption}
+                  title="Salin caption"
+                  className="px-2.5 py-1 text-[10px] font-mono font-semibold tracking-widest uppercase rounded border border-brand-600 text-brand-400 hover:bg-brand-600/10 disabled:opacity-40 disabled:cursor-not-allowed touch-manipulation"
+                >
+                  {salinCaptionMemuat ? 'MENYALIN…' : 'SALIN CAPTION'}
+                </button>
+              </div>
             </div>
             <textarea
               value={caption}

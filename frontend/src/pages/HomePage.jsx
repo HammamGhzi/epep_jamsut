@@ -175,7 +175,7 @@ function FooterBawah() {
 // elemen yang tidak pernah dibuat tidak bisa diaktifkan kembali. Pengaman
 // kedua tetap ada di server (submit dibalas 403), jadi menyiasati lewat API
 // langsung pun tetap mentok.
-function LayarTutup({ darkMode, setDarkMode, jamBuka, gangguan = false, onCobaLagi }) {
+function LayarTutup({ darkMode, setDarkMode, gangguan = false, onCobaLagi }) {
   return (
     <div className="min-h-screen bg-parchment-100 dark:bg-ink-800 flex flex-col">
       <HeaderAtas darkMode={darkMode} setDarkMode={setDarkMode} />
@@ -191,7 +191,7 @@ function LayarTutup({ darkMode, setDarkMode, jamBuka, gangguan = false, onCobaLa
 
           <div className="space-y-2">
             <p className="text-ink-500 dark:text-parchment-500 font-mono text-[10px] tracking-[0.25em] uppercase">
-              {gangguan ? 'Lagi gangguan nih, bentar ya' : 'Bentar ya, lagi tutup dulu'}
+              {gangguan ? 'Lagi gangguan nih, bentar ya' : 'Lagi maintenance dulu'}
             </p>
             <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
               {gangguan ? (
@@ -201,37 +201,17 @@ function LayarTutup({ darkMode, setDarkMode, jamBuka, gangguan = false, onCobaLa
                 </>
               ) : (
                 <>
-                  <span className="text-ink-900 dark:text-parchment-100">MENFESS SEDANG </span>
-                  <span className="text-brand-600">TUTUP</span>
+                  <span className="text-ink-900 dark:text-parchment-100">SEBENTAR </span>
+                  <span className="text-brand-600">YA</span>
                 </>
               )}
             </h2>
             <p className="text-xs sm:text-sm text-ink-700 dark:text-parchment-300 max-w-xs mx-auto">
               {gangguan
                 ? 'Server belum bisa dihubungi, jadi kirim menfess ditahan dulu sementara. Coba lagi beberapa detik lagi ya.'
-                : 'Pengiriman menfess dibuka pada jam-jam di bawah ini. Tulis dulu idenya, kirim nanti pas buka!'}
+                : 'kita lagi maintenance duluu nih, balik lagi after 5 menit yaa'}
             </p>
           </div>
-
-          {/* Jadwal jam buka */}
-          <ul className="space-y-2 text-left">
-            {(jamBuka?.length ? jamBuka : ['08.00 – 10.00', '12.00 – 14.00', '16.00 – 21.00']).map((jam) => (
-              <li
-                key={jam}
-                className="flex items-center justify-between bg-white/70 dark:bg-ink-900/70 border border-parchment-300 dark:border-ink-600 rounded-xl px-4 py-3"
-              >
-                <span className="flex items-center gap-2.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-brand-600" />
-                  <span className="text-[11px] font-mono uppercase tracking-widest text-ink-500 dark:text-parchment-400">
-                    Jam buka
-                  </span>
-                </span>
-                <span className="text-sm font-mono font-bold text-ink-900 dark:text-parchment-100">
-                  {jam}
-                </span>
-              </li>
-            ))}
-          </ul>
 
           {/* Coba lagi — hanya di layar gangguan; poll 60 detik tetap jalan
               otomatis di belakangnya, tombol ini cuma percepat pemulihan. */}
@@ -248,7 +228,7 @@ function LayarTutup({ darkMode, setDarkMode, jamBuka, gangguan = false, onCobaLa
           <p className="text-[11px] text-ink-500 dark:text-ink-300 font-mono leading-relaxed">
             {gangguan
               ? 'Makasih udah nunggu — sebentar lagi dicoba lagi otomatis ya.'
-              : 'Makasih udah mampir dan sabar nunggu — kamu keren abis. Sampai ketemu lagi pas jam buka!'}
+              : 'Makasih udah nunggu, balik lagi sebentar yaa.'}
           </p>
         </div>
       </main>
@@ -617,7 +597,6 @@ export default function HomePage() {
       <LayarTutup
         darkMode={darkMode}
         setDarkMode={setDarkMode}
-        jamBuka={situs.jamBuka}
       />
     );
   }
