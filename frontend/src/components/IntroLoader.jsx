@@ -31,13 +31,19 @@ export default function IntroLoader() {
   useEffect(() => {
     if (phase !== 'mascot' || !videoRef.current) return;
 
-    // Coba play manual — kalau browser blokir autoplay, promise-nya reject
-    const playPromise = videoRef.current.play();
+    const video = videoRef.current;
+    // Mulai muted supaya autoplay diizinin browser, coba play manual.
+    const playPromise = video.play();
     if (playPromise !== undefined) {
-      playPromise.catch(() => {
-        // Autoplay diblokir — skip video, langsung tutup
-        tutup();
-      });
+      playPromise
+        .then(() => {
+          // User sudah klik logo -> unmute -> suara "hi katters!" kedengaran.
+          video.muted = false;
+        })
+        .catch(() => {
+          // Autoplay diblokir — skip video, langsung tutup
+          tutup();
+        });
     }
 
     // Safety timeout: kalau video jalan tapi onEnded tidak fire (bug browser),
