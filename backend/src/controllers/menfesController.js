@@ -201,6 +201,7 @@ async function submitMenfes(req, res) {
     // req.ip sudah memperhitungkan 'trust proxy', jadi bukan header mentah
     // yang bisa dipalsukan client.
     const ipHash = hashIp(req.ip);
+    let berbayar = false;
 
     // ── Batas 3x per hari per IP ─────────────────────────────────────────────
     // Cek database langsung (bukan in-memory) supaya akurat di multi-instance.
@@ -249,6 +250,7 @@ async function submitMenfes(req, res) {
             where: { id: paymentOk.id },
             data: { usedAt: new Date() },
           });
+          berbayar = true;
         } else {
           return res.status(429).json({
             error: 'Kamu sudah mengirim 3 menfes hari ini. Coba lagi besok.',
@@ -290,6 +292,7 @@ async function submitMenfes(req, res) {
           senderInfo: senderInfo?.trim()?.substring(0, 200) || null,
           status: 'PENDING',
           ipHash,
+          berbayar,
           fotoUrls: urlFotos,
           videoUrl: urlVideo,
           // Tanpa lagu: kolomnya TIDAK disentuh sama sekali (nullable JSON —

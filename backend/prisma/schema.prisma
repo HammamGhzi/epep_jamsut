@@ -49,6 +49,10 @@ model Menfes {
   approvedAt DateTime?
   ipHash     String?
 
+  // Apakah kiriman ini memakai invoice berbayar. Diisi saat submit; baris lama
+  // otomatis false (tidak ada cara andal memetakan usedAt ke kiriman lama).
+  berbayar Boolean @default(false)
+
   // ── Publikasi ke Instagram ────────────────────────────────────────────────
   // Semua nullable dan semua opsional: menfes yang sudah ada di database tidak
   // pernah menyentuhnya, dan menfes yang belum diposting indistinguishable dari

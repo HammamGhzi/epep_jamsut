@@ -40,6 +40,18 @@ function StatusBadge({ status }) {
   );
 }
 
+function LabelBayar({ berbayar }) {
+  return (
+    <span className={`text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full border ${
+      berbayar
+        ? 'bg-green-900 border-green-600 text-green-300'
+        : 'bg-ink-700 border-ink-500 text-parchment-300'
+    }`}>
+      {berbayar ? 'Berbayar' : 'Gratis'}
+    </span>
+  );
+}
+
 // ── Lagu pilihan pengirim ────────────────────────────────────────────────────
 // Tampil hanya kalau menfess membawa lagu. BLOK INI MURNI INFO: thumbnail,
 // judul, artist, durasi — TANPA tombol dan TANPA player (tidak ada audio yang
@@ -724,11 +736,7 @@ export default function AdminDashboardPage() {
                               Info Pengirim
                             </p>
                             <div className="flex items-center gap-1.5">
-                              {item.berbayar && (
-                                <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full border bg-green-900 border-green-600 text-green-300">
-                                  Berbayar
-                                </span>
-                              )}
+                              <LabelBayar berbayar={item.berbayar} />
                               <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full border bg-ink-700 border-ink-500 text-parchment-300">
                                 {tmpl.badge}
                               </span>
@@ -747,7 +755,10 @@ export default function AdminDashboardPage() {
                     })()}
 
                     {!item.senderName && !item.senderInfo && (
-                      <p className="text-xs text-ink-200 font-mono italic">Dari Seseorang · {TEMPLATES[0].badge}</p>
+                      <div className="flex items-center gap-2">
+                        <p className="text-xs text-ink-200 font-mono italic">Dari Seseorang · {TEMPLATES[0].badge}</p>
+                        <LabelBayar berbayar={item.berbayar} />
+                      </div>
                     )}
 
                     {item.approvedAt && (

@@ -100,6 +100,7 @@ async function getAllMenfes(req, res) {
           createdAt: true,
           approvedAt: true,
           ipHash: true,
+          berbayar: true,
           // Status publikasi Instagram. igImageUrl sengaja tidak ikut: itu
           // alamat file di server kita dan tidak berguna di dashboard.
           // fotoUrls JUSTRU ikut: thumbnail kiriman foto di kartu dashboard.
@@ -133,42 +134,8 @@ async function getAllMenfes(req, res) {
       returned: menfes.length,
     });
 
-    // Tambahkan info payment untuk setiap menfes (apakah kiriman ini berbayar)
-    const awalHariIni = new Date();
-    const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
-    const nowWib = awalHariIni.getTime() + WIB_OFFSET_MS;
-
-    // Ambil semua ipHash yang ada di halaman ini
-    const ipHashes = [...new Set(menfes.map(m => m.ipHash).filter(Boolean))];
-
-    // Cek payment untuk ipHash yang ada
-    const payments = ipHashes.length > 0 ? await prisma.payment.findMany({
-      where: {
-        ipHash: { in: ipHashes },
-        status: 'SUCCESS',
-      },
-      select: { ipHash: true, paidAt: true, usedAt: true },
-      orderBy: { paidAt: 'desc' },
-    }) : [];
-
-    // Map ipHash ke list payment
-    const paymentMap = {};
-    for (const p of payments) {
-      if (!paymentMap[p.ipHash]) paymentMap[p.ipHash] = [];
-      paymentMap[p.ipHash].push(p);
-    }
-
-    // Tandai menfes yang berbayar
-    const menfesWithPayment = menfes.map((m, idx) => {
-      // Menfes pertama per IP per hari = gratis
-      // Hitung berapa menfes dari IP ini sebelum menfes ini
-      const menfesSebelumnya = menfes.slice(0, idx).filter(x => x.ipHash === m.ipHash).length;
-      const berbayar = menfesSebelumnya >= 1; // ke-2 dst berbayar
-      return { ...m, berbayar };
-    });
-
     const body = {
-      data: menfesWithPayment,
+      data: menfes,
       pagination: {
         page,
         limit,
