@@ -162,6 +162,12 @@ function restoreSesiDariSecret() {
  * Inisialisasi bot WhatsApp dengan Baileys
  */
 async function initWa() {
+  // Service chatbot dan backend jalan dari repo yang sama: flag ini cegah dua socket rebutan session.
+  if (process.env.WA_BOT_ENABLED === 'false') {
+    console.log('⏭️  WhatsApp bot dinonaktifkan (WA_BOT_ENABLED=false).');
+    return;
+  }
+
   console.log('🔧 Inisialisasi WhatsApp bot...');
 
   restoreSesiDariSecret();
