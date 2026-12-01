@@ -18,6 +18,42 @@ function awalHariIniWib() {
 }
 
 /**
+ * Tanya status invoice ke Dongtube. null kalau tidak bisa dipastikan
+ * (jaringan/API error) supaya pemanggil tidak menebak status.
+ */
+async function cekDongtube(invoiceNumber) {
+  const apiKey = process.env.DONGTUBE_API_KEY;
+  if (!apiKey) return null;
+  try {
+    const r = await fetch(
+      `${DONGTUBE_BASE_URL}/api/v1/invoice/status?invoice_id=${invoiceNumber}`,
+      { headers: { 'X-API-Key': apiKey }, signal: AbortSignal.timeout(5000) }
+    );
+    const d = await r.json();
+    if (d.status === 'paid') return { status: 'SUCCESS', paidAt: new Date() };
+    if (d.status === 'expired') return { status: 'EXPIRED' };
+    return null;
+  } catch (err) {
+    console.error(`[Payment] Gagal cek status ${invoiceNumber}:`, err.message);
+    return null;
+  }
+}
+
+/**
+ * Webhook bisa hilang (redeploy/restart tepat saat pembayaran lunas). Setiap
+ * kali payment PENDING dicek ulang, sinkronkan dari Dongtube supaya pembeli
+ * yang sudah bayar tidak disuruh bayar lagi.
+ */
+async function sinkronPayment(payment) {
+  if (payment.status !== 'PENDING') return payment.status;
+  const baru = await cekDongtube(payment.invoiceNumber);
+  if (!baru) return payment.status;
+  await prisma.payment.update({ where: { id: payment.id }, data: baru });
+  console.log(`[Payment] ${payment.invoiceNumber} → ${baru.status} (sinkron)`);
+  return baru.status;
+}
+
+/**
  * GET /api/payment/check
  * Cek apakah IP perlu bayar untuk kiriman berikutnya
  */
@@ -32,6 +68,19 @@ async function cekStatusBayar(req, res) {
     if (!ipHash) return res.json({ perluBayar: false, sudahBayar: false });
 
     const awal = awalHariIniWib();
+
+    // Webhook bisa hilang — sinkronkan dulu invoice PENDING milik IP ini supaya
+    // pembayaran yang sudah lunas tidak terbaca sebagai "belum bayar".
+    const pending = await prisma.payment.findMany({
+      where: {
+        ipHash,
+        status: 'PENDING',
+        createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 5,
+    });
+    for (const pm of pending) await sinkronPayment(pm);
 
     const jumlahKiriman = await prisma.menfes.count({
       where: { ipHash, createdAt: { gte: awal } },
@@ -200,33 +249,8 @@ async function statusPayment(req, res) {
     }
 
     // Kalau masih PENDING, cek langsung ke Dongtube
-    if (payment.status === 'PENDING') {
-      const apiKey = process.env.DONGTUBE_API_KEY;
-      if (apiKey) {
-        try {
-          const r = await fetch(
-            `${DONGTUBE_BASE_URL}/api/v1/invoice/status?invoice_id=${invoiceNumber}`,
-            { headers: { 'X-API-Key': apiKey }, signal: AbortSignal.timeout(5000) }
-          );
-          const d = await r.json();
-          if (d.status === 'paid') {
-            await prisma.payment.update({
-              where: { invoiceNumber },
-              data: { status: 'SUCCESS', paidAt: new Date() },
-            });
-            return res.json({ status: 'SUCCESS', invoiceNumber });
-          } else if (d.status === 'expired') {
-            await prisma.payment.update({
-              where: { invoiceNumber },
-              data: { status: 'EXPIRED' },
-            });
-            return res.json({ status: 'EXPIRED', invoiceNumber });
-          }
-        } catch {}
-      }
-    }
-
-    res.json({ status: payment.status, invoiceNumber });
+    const status = await sinkronPayment(payment);
+    res.json({ status, invoiceNumber });
   } catch (err) {
     console.error('Status payment error:', err);
     res.status(500).json({ error: 'Gagal cek status payment.' });
