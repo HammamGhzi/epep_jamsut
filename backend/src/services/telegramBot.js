@@ -10,6 +10,12 @@ let bot = null;
  * Pakai polling di development, webhook di production.
  */
 function initBot() {
+  // Dua service Render menjalankan repo yang sama. Yang bukan pemilik notifikasi
+  // harus matikan polling di sini, kalau tidak getUpdates bentrok (409).
+  if (process.env.TELEGRAM_BOT_ENABLED === 'false') {
+    console.log('⏭️  Telegram bot dinonaktifkan (TELEGRAM_BOT_ENABLED=false).');
+    return null;
+  }
   if (!TOKEN || !ADMIN_CHAT_ID) {
     console.warn('⚠️  Telegram bot tidak aktif — TELEGRAM_BOT_TOKEN atau TELEGRAM_ADMIN_CHAT_ID belum diisi di .env');
     return null;
