@@ -21,6 +21,8 @@ if (ytm.client && ytm.client.defaults) {
   ytm.client.defaults.timeout = 10000;
 }
 let initSekali = null;
+let lastFailAt = 0;
+const COOLDOWN_MS = 30000; // 30 detik cooldown setelah gagal
 
 function siapkan() {
   if (!initSekali) {
@@ -44,12 +46,27 @@ function siapkan() {
 /**
  * Cari lagu di YouTube Music berdasarkan kata kunci (tanpa login/cookies).
  * @returns {Promise<Array<{videoId: string, name: string,
- *   artist: {name: string}, duration: number|null,
- *   thumbnails: Array<{url: string}>}>>}
+ *   artist: {name: string}, duration: number|null, thumbnails: Array<{url: string}>}>}
  */
 async function cariLagu(kueri) {
-  await siapkan();
-  return ytm.searchSongs(kueri);
+  // Jika masih cooldown setelah gagal terakhir, langsung balik empty
+  // daripada memaksa ytmusic-api yang lagi error.
+  const sekarang = Date.now();
+  if (lastFailAt && sekarang - lastFailAt < COOLDOWN_MS) {
+    console.log(`[ytmusic] cooldown aktif hingga ${new Date(
+      lastFailAt + COOLDOWN_MS
+    ).toISOString()}`);
+    return [];
+  }
+
+  try {
+    await siapkan();
+    return ytm.searchSongs(kueri);
+  } catch (err) {
+    // Catat waktu gagal untuk cooldown, lalu lempar ke controller
+    lastFailAt = Date.now();
+    throw err;
+  }
 }
 
 module.exports = { cariLagu };
