@@ -49,14 +49,11 @@ function siapkan() {
  *   artist: {name: string}, duration: number|null, thumbnails: Array<{url: string}>}>}
  */
 async function cariLagu(kueri) {
-  // Jika masih cooldown setelah gagal terakhir, langsung balik empty
-  // daripada memaksa ytmusic-api yang lagi error.
+  // Masih cooldown setelah gagal terakhir: lempar (bukan balik []) supaya
+  // pemanggil bisa pakai cadangan, bukan menampilkan "lagu tidak ditemukan".
   const sekarang = Date.now();
   if (lastFailAt && sekarang - lastFailAt < COOLDOWN_MS) {
-    console.log(`[ytmusic] cooldown aktif hingga ${new Date(
-      lastFailAt + COOLDOWN_MS
-    ).toISOString()}`);
-    return [];
+    throw new Error('ytmusic cooldown setelah gagal');
   }
 
   try {
