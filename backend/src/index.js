@@ -92,11 +92,16 @@ app.use(cors({
 }));
 
 // ─── Body Parser ──────────────────────────────────────────────────────────────
-// Simpan raw body untuk verifikasi webhook Dongtube
-app.use((req, res, next) => {
-  let data = '';
-  req.on('data', chunk => { data += chunk; });
-  req.on('end', () => { req.rawBody = data; });
+// Simpan raw body untuk verifikasi webhook Dongtube — HANYA untuk payment
+// notification endpoint (satu-satunya yang pakai req.rawBody). Middleware ini
+// menyerap request body stream, jadi dipasang selektif supaya parser multipart
+// di routes/menfes.js tetap bisa membaca body-nya.
+app.use('/api/payment', (req, res, next) => {
+  if (req.path === '/notification') {
+    let data = '';
+    req.on('data', chunk => { data += chunk; });
+    req.on('end', () => { req.rawBody = data; });
+  }
   next();
 });
 app.use(express.json({ limit: '1mb' }));
