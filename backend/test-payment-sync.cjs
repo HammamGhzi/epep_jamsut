@@ -29,10 +29,14 @@ const prismaPalsu = {
   payment: {
     findMany: async ({ where }) =>
       payments.filter((p) => p.ipHash === where.ipHash && p.status === where.status),
-    findFirst: async ({ where }) =>
-      payments.find(
+    findFirst: async ({ where }) => {
+      if (where.sessionId) {
+        return payments.find((p) => p.sessionId === where.sessionId && p.usedAt === null) || null;
+      }
+      return payments.find(
         (p) => p.ipHash === where.ipHash && p.status === 'SUCCESS' && p.usedAt === null
-      ) || null,
+      ) || null;
+    },
     findUnique: async ({ where }) =>
       payments.find((p) => p.invoiceNumber === where.invoiceNumber) || null,
     update: async ({ where, data }) => {
@@ -102,6 +106,33 @@ const res = () => ({
   await statusPayment({ params: { invoiceNumber: 'INV-sukses' }, ip: '1.2.3.4' }, r);
   check('payment SUCCESS tidak memanggil Dongtube', panggilanFetch === 0);
   check('payment SUCCESS dikembalikan apa adanya', r.body?.status === 'SUCCESS');
+
+  // 4. Browser pindah IP (WiFi → seluler): sessionId tetap boleh membaca status.
+  payments = [
+    { id: 'p4', invoiceNumber: 'INV-sesi', ipHash: 'ip-lain', sessionId: 'sesi-ok', status: 'SUCCESS', usedAt: null, paidAt: new Date() },
+  ];
+  r = res();
+  await statusPayment(
+    { params: { invoiceNumber: 'INV-sesi' }, query: { sessionId: 'sesi-ok' }, ip: '1.2.3.4' },
+    r
+  );
+  check('sessionId yang cocok boleh baca status walau IP berbeda', r.body?.status === 'SUCCESS');
+
+  r = res();
+  await statusPayment(
+    { params: { invoiceNumber: 'INV-sesi' }, query: { sessionId: 'sesi-palsu' }, ip: '1.2.3.4' },
+    r
+  );
+  check('sessionId yang salah tetap 404', r.kode === 404);
+
+  // 5. /check dengan sessionId: invoice lunas tetap terbaca walau IP berubah,
+  // jadi user tidak disuruh membuat/membayar invoice kedua.
+  payments = [
+    { id: 'p5', invoiceNumber: 'INV-lain-ip', ipHash: 'ip-lain', sessionId: 'sesi-ok', status: 'SUCCESS', usedAt: null, paidAt: new Date() },
+  ];
+  r = res();
+  await cekStatusBayar({ ip: '1.2.3.4', query: { sessionId: 'sesi-ok' } }, r);
+  check('/check mengakui sudah bayar lewat sessionId walau IP berbeda', r.body?.sudahBayar === true);
 
   const gagal = hasil.filter((h) => !h.pass).length;
   console.log(`\n${hasil.length - gagal}/${hasil.length} lulus`);

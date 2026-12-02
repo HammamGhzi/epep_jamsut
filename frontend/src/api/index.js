@@ -84,10 +84,22 @@ export const chatbotAPI = {
 };
 
 // ─── Payment DOKU ─────────────────────────────────────────────────────────
+// Token sesi pembayaran hidup di localStorage: invoice tetap terhubung ke
+// kiriman walau IP publik berubah (WiFi → data seluler).
+const KUNCI_SESI_BAYAR = 'menfesPaymentSession';
+export const sesiBayarAPI = {
+  ambil: () => localStorage.getItem(KUNCI_SESI_BAYAR) || undefined,
+  simpan: (sessionId) => { if (sessionId) localStorage.setItem(KUNCI_SESI_BAYAR, sessionId); },
+  hapus: () => localStorage.removeItem(KUNCI_SESI_BAYAR),
+};
+
 export const paymentAPI = {
-  cekStatus: () =>
-    fetch(`${CHATBOT_BASE_URL}/payment/check`, { credentials: 'include' })
-      .then(r => r.json()),
+  cekStatus: () => {
+    const sessionId = sesiBayarAPI.ambil();
+    const query = sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : '';
+    return fetch(`${CHATBOT_BASE_URL}/payment/check${query}`, { credentials: 'include' })
+      .then(r => r.json());
+  },
 
   buatPayment: () =>
     fetch(`${CHATBOT_BASE_URL}/payment/create`, {
@@ -96,16 +108,9 @@ export const paymentAPI = {
       credentials: 'include',
     }).then(r => r.json()),
 
-  cekStatusInvoice: (invoiceNumber) =>
-    fetch(`${CHATBOT_BASE_URL}/payment/status/${invoiceNumber}`, { credentials: 'include' })
+  cekStatusInvoice: (invoiceNumber, sessionId) =>
+    fetch(`${CHATBOT_BASE_URL}/payment/status/${invoiceNumber}?sessionId=${encodeURIComponent(sessionId || '')}`, { credentials: 'include' })
       .then(r => r.json()),
-
-  gunakanPayment: () =>
-    fetch(`${CHATBOT_BASE_URL}/payment/use`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-    }).then(r => r.json()),
 };
 
 // ─── Admin ────────────────────────────────────────────────────────────────

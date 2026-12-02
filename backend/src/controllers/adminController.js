@@ -101,6 +101,7 @@ async function getAllMenfes(req, res) {
           approvedAt: true,
           ipHash: true,
           berbayar: true,
+          paymentInvoiceNumber: true,
           // Status publikasi Instagram. igImageUrl sengaja tidak ikut: itu
           // alamat file di server kita dan tidak berguna di dashboard.
           // fotoUrls JUSTRU ikut: thumbnail kiriman foto di kartu dashboard.

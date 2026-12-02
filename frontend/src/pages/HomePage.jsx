@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import toast from 'react-hot-toast';
-import { menfesAPI, siteAPI, paymentAPI } from '../api';
+import { menfesAPI, siteAPI, paymentAPI, sesiBayarAPI } from '../api';
 import { TEMPLATES, getTemplateById } from '../config/templates';
 import TemplatePreview from '../components/TemplatePreview';
 import MusicPicker from '../components/MusicPicker';
@@ -312,7 +312,7 @@ export default function HomePage() {
   const pernahTahu = useRef(false);
 
   // State QRIS modal
-  const [qrisData, setQrisData] = useState(null); // { invoiceId, qrisImage, expiredAt }
+  const [qrisData, setQrisData] = useState(null); // { invoiceId, qrisImage, expiredAt, sessionId }
   // Data form yang pending dikirim setelah bayar
   const pendingSubmit = useRef(null);
 
@@ -362,6 +362,7 @@ export default function HomePage() {
   // Fungsi kirim menfes (dipanggil langsung atau setelah bayar)
   async function kirimMenfes(data) {
     const { trimmed, fotos, video, music, selectedTemplate } = data;
+    const sesiBayar = sesiBayarAPI.ambil();
     try {
       if (fotos.length || video) {
         const form = new FormData();
@@ -370,6 +371,7 @@ export default function HomePage() {
         for (const f of fotos) form.append('foto', f, f.name);
         if (video) form.append('video', video, video.name);
         if (music) form.append('music', JSON.stringify(music));
+        if (sesiBayar) form.append('paymentSessionId', sesiBayar);
         await menfesAPI.submit(form, {
           timeout: video ? 180000 : fotos.length ? 60000 : 30000,
         });
@@ -378,6 +380,7 @@ export default function HomePage() {
           message: trimmed,
           senderInfo: selectedTemplate.name,
           ...(music ? { music } : {}),
+          ...(sesiBayar ? { paymentSessionId: sesiBayar } : {}),
         });
       }
       setLastSubmittedTemplate(selectedTemplate.name);
@@ -387,8 +390,8 @@ export default function HomePage() {
       setVideo(null);
       setMusic(null);
       toast.success('Menfess terkirim! Menunggu persetujuan admin.');
-      // Tandai payment sudah dipakai (non-blocking)
-      paymentAPI.gunakanPayment().catch(() => {});
+      // Invoice sudah dikonsumsi backend saat baris dibuat.
+      sesiBayarAPI.hapus();
     } catch (err) {
       const data = err.response?.data;
       const msg = data?.error || 'Gagal mengirim menfes. Coba lagi.';
@@ -399,12 +402,14 @@ export default function HomePage() {
         try {
           const payment = await paymentAPI.buatPayment().catch(() => null);
           if (payment?.invoiceId && payment?.qrisImage) {
+            sesiBayarAPI.simpan(payment.sessionId);
             setQrisData({
               invoiceId: payment.invoiceId,
               qrisImage: payment.qrisImage,
               expiredAt: payment.expiredAt,
+              sessionId: payment.sessionId,
             });
-            pendingSubmit.current = data;
+            pendingSubmit.current = { trimmed, fotos, video, music, selectedTemplate };
             return;
           }
         } catch {}
@@ -440,24 +445,32 @@ export default function HomePage() {
     try {
       // Cek apakah perlu bayar dulu
       const statusBayar = await paymentAPI.cekStatus().catch(() => null);
+      if (statusBayar?.sudahBayar) {
+        // Pembayaran sudah lunas sebelum submit — bawa tokennya ke kiriman.
+        sesiBayarAPI.simpan(statusBayar.sessionId);
+      }
       if (statusBayar?.perluBayar) {
         setSubmitting(false);
 
         // Kalau ada invoice pending sebelumnya, tampilkan langsung
         if (statusBayar.invoiceId && statusBayar.qrisImage) {
+          sesiBayarAPI.simpan(statusBayar.sessionId);
           setQrisData({
             invoiceId: statusBayar.invoiceId,
             qrisImage: statusBayar.qrisImage,
             expiredAt: statusBayar.expiredAt,
+            sessionId: statusBayar.sessionId,
           });
         } else {
           // Buat invoice baru
           const payment = await paymentAPI.buatPayment().catch(() => null);
           if (payment?.invoiceId && payment?.qrisImage) {
+            sesiBayarAPI.simpan(payment.sessionId);
             setQrisData({
               invoiceId: payment.invoiceId,
               qrisImage: payment.qrisImage,
               expiredAt: payment.expiredAt,
+              sessionId: payment.sessionId,
             });
           } else {
             toast.error('Gagal membuat pembayaran. Coba lagi.');
@@ -1020,6 +1033,7 @@ export default function HomePage() {
           invoiceId={qrisData.invoiceId}
           qrisImage={qrisData.qrisImage}
           expiredAt={qrisData.expiredAt}
+          sessionId={qrisData.sessionId}
           onSukses={handleBayarSukses}
           onTutup={() => { setQrisData(null); pendingSubmit.current = null; }}
         />

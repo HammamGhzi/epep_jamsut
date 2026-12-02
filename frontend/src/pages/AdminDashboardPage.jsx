@@ -40,14 +40,14 @@ function StatusBadge({ status }) {
   );
 }
 
-function LabelBayar({ berbayar }) {
+function LabelBayar({ berbayar, invoice }) {
   return (
     <span className={`text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full border ${
       berbayar
         ? 'bg-green-900 border-green-600 text-green-300'
         : 'bg-ink-700 border-ink-500 text-parchment-300'
     }`}>
-      {berbayar ? 'Berbayar' : 'Gratis'}
+      {berbayar ? (invoice ? `Berbayar · ${invoice}` : 'Berbayar') : 'Gratis'}
     </span>
   );
 }
@@ -736,7 +736,7 @@ export default function AdminDashboardPage() {
                               Info Pengirim
                             </p>
                             <div className="flex items-center gap-1.5">
-                              <LabelBayar berbayar={item.berbayar} />
+                              <LabelBayar berbayar={item.berbayar} invoice={item.paymentInvoiceNumber} />
                               <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full border bg-ink-700 border-ink-500 text-parchment-300">
                                 {tmpl.badge}
                               </span>
@@ -757,7 +757,7 @@ export default function AdminDashboardPage() {
                     {!item.senderName && !item.senderInfo && (
                       <div className="flex items-center gap-2">
                         <p className="text-xs text-ink-200 font-mono italic">Dari Seseorang · {TEMPLATES[0].badge}</p>
-                        <LabelBayar berbayar={item.berbayar} />
+                        <LabelBayar berbayar={item.berbayar} invoice={item.paymentInvoiceNumber} />
                       </div>
                     )}
 

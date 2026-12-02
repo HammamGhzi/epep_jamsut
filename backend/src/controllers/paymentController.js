@@ -64,10 +64,10 @@ async function cekStatusBayar(req, res) {
       return res.json({ perluBayar: false, sudahBayar: false });
     }
 
+    const awal = awalHariIniWib();
+
     const ipHash = hashIp(req.ip);
     if (!ipHash) return res.json({ perluBayar: false, sudahBayar: false });
-
-    const awal = awalHariIniWib();
 
     // Webhook bisa hilang — sinkronkan dulu invoice PENDING milik IP ini supaya
     // pembayaran yang sudah lunas tidak terbaca sebagai "belum bayar".
@@ -90,6 +90,33 @@ async function cekStatusBayar(req, res) {
       return res.json({ perluBayar: false, sudahBayar: false, sisaGratis: GRATIS_PER_HARI - jumlahKiriman });
     }
 
+    // Kuota gratis sudah habis. Token sesi didahulukan supaya invoice yang
+    // sudah dibayar tetap terbaca walau IP publik berubah antara bayar dan kirim.
+    const sessionId = typeof req.query?.sessionId === 'string' ? req.query.sessionId : '';
+    if (sessionId) {
+      const paymentSesi = await prisma.payment.findFirst({ where: { sessionId } });
+      if (paymentSesi) {
+        const status = await sinkronPayment(paymentSesi);
+        // sinkronPayment hanya menulis DB; paidAt lokal bisa masih null.
+        const pm = status === 'SUCCESS' && !paymentSesi.paidAt
+          ? await prisma.payment.findUnique({ where: { id: paymentSesi.id } })
+          : paymentSesi;
+        if (status === 'SUCCESS' && pm.paidAt && pm.paidAt >= awal && pm.usedAt === null) {
+          return res.json({ perluBayar: false, sudahBayar: true, paymentId: pm.id, sessionId });
+        }
+        if (status === 'PENDING' && pm.expiredAt > new Date()) {
+          return res.json({
+            perluBayar: true,
+            sudahBayar: false,
+            invoiceId: pm.invoiceNumber,
+            qrisImage: pm.checkoutUrl,
+            expiredAt: pm.expiredAt,
+            sessionId,
+          });
+        }
+      }
+    }
+
     // Cek payment SUCCESS hari ini yang belum dipakai
     const paymentSukses = await prisma.payment.findFirst({
       where: { ipHash, status: 'SUCCESS', paidAt: { gte: awal }, usedAt: null },
@@ -97,7 +124,12 @@ async function cekStatusBayar(req, res) {
     });
 
     if (paymentSukses) {
-      return res.json({ perluBayar: false, sudahBayar: true, paymentId: paymentSukses.id });
+      return res.json({
+        perluBayar: false,
+        sudahBayar: true,
+        paymentId: paymentSukses.id,
+        sessionId: paymentSukses.sessionId,
+      });
     }
 
     // Cek payment PENDING yang masih aktif
@@ -113,6 +145,7 @@ async function cekStatusBayar(req, res) {
         invoiceId: paymentPending.invoiceNumber,
         qrisImage: paymentPending.checkoutUrl,
         expiredAt: paymentPending.expiredAt,
+        sessionId: paymentPending.sessionId,
       });
     }
 
@@ -160,9 +193,11 @@ async function buatPayment(req, res) {
     const expiredAt = new Date(data.expired_at);
 
     // Simpan ke database
+    const sessionId = crypto.randomBytes(24).toString('hex');
     await prisma.payment.create({
       data: {
         invoiceNumber: data.invoice_id,
+        sessionId,
         ipHash,
         amount: HARGA_MENFES,
         status: 'PENDING',
@@ -176,6 +211,7 @@ async function buatPayment(req, res) {
       qrisImage,
       amount: data.amount,
       expiredAt: data.expired_at,
+      sessionId,
     });
   } catch (err) {
     console.error('Buat payment error:', err);
@@ -242,9 +278,13 @@ async function statusPayment(req, res) {
   try {
     const { invoiceNumber } = req.params;
     const ipHash = hashIp(req.ip);
+    const sessionId = typeof req.query?.sessionId === 'string' ? req.query.sessionId : '';
 
     const payment = await prisma.payment.findUnique({ where: { invoiceNumber } });
-    if (!payment || payment.ipHash !== ipHash) {
+    // Pemilik invoice: IP yang membuatnya, atau browser yang memegang
+    // sessionId (IP bisa berubah setelah halaman dibuka, mis. WiFi → seluler).
+    const pemilik = payment && (payment.ipHash === ipHash || (sessionId && payment.sessionId === sessionId));
+    if (!pemilik) {
       return res.status(404).json({ error: 'Payment tidak ditemukan.' });
     }
 
@@ -258,34 +298,16 @@ async function statusPayment(req, res) {
 }
 
 /**
- * POST /api/payment/use
- * Tandai payment sudah dipakai setelah menfes berhasil dikirim
+ * Tandai invoice dipakai tepat satu kali. `updateMany` + syarat usedAt null
+ * membuat dua submit bersamaan tidak bisa memakai invoice yang sama.
+ * Return invoiceNumber, atau null kalau invoice sudah keburu dipakai.
  */
-async function gunakanPayment(req, res) {
-  try {
-    const ipHash = hashIp(req.ip);
-    if (!ipHash) return res.status(400).json({ error: 'IP tidak terdeteksi.' });
-
-    const awal = awalHariIniWib();
-
-    // Cari payment SUCCESS yang belum dipakai
-    const payment = await prisma.payment.findFirst({
-      where: { ipHash, status: 'SUCCESS', paidAt: { gte: awal }, usedAt: null },
-      orderBy: { paidAt: 'desc' },
-    });
-
-    if (!payment) return res.status(404).json({ error: 'Tidak ada payment yang bisa digunakan.' });
-
-    await prisma.payment.update({
-      where: { id: payment.id },
-      data: { usedAt: new Date() },
-    });
-
-    res.json({ success: true });
-  } catch (err) {
-    console.error('Gunakan payment error:', err);
-    res.status(500).json({ error: 'Gagal menandai payment.' });
-  }
+async function klaimPayment(payment) {
+  const hasil = await prisma.payment.updateMany({
+    where: { id: payment.id, usedAt: null },
+    data: { usedAt: new Date() },
+  });
+  return hasil.count === 1 ? payment.invoiceNumber : null;
 }
 
-module.exports = { cekStatusBayar, buatPayment, notifikasiPayment, statusPayment, gunakanPayment };
+module.exports = { cekStatusBayar, buatPayment, notifikasiPayment, statusPayment, klaimPayment };

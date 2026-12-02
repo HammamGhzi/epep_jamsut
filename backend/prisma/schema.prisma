@@ -52,6 +52,10 @@ model Menfes {
   // Apakah kiriman ini memakai invoice berbayar. Diisi saat submit; baris lama
   // otomatis false (tidak ada cara andal memetakan usedAt ke kiriman lama).
   berbayar Boolean @default(false)
+  // Invoice yang dibayar untuk kiriman ini. NULL untuk kiriman gratis dan semua
+  // baris lama. Disimpan sebagai nomor invoice (bukan relasi) supaya skema tetap
+  // additive dan admin bisa melihat asal pembayarannya.
+  paymentInvoiceNumber String?
 
   // ── Publikasi ke Instagram ────────────────────────────────────────────────
   // Semua nullable dan semua opsional: menfes yang sudah ada di database tidak
@@ -112,6 +116,10 @@ model Menfes {
 model Payment {
   id            String   @id @default(uuid())
   invoiceNumber String   @unique
+  // Token acak yang dipegang browser. Dipakai untuk mencocokkan pembayaran
+  // dengan kiriman tanpa bergantung pada IP (IP bisa berubah antara bayar dan
+  // kirim). NULL hanya untuk baris lama sebelum kolom ini ada.
+  sessionId     String?  @unique
   ipHash        String
   amount        Int
   status        String   @default("PENDING")

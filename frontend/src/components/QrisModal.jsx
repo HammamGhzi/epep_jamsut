@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { paymentAPI } from '../api';
 
-export default function QrisModal({ invoiceId, qrisImage, expiredAt, onSukses, onTutup }) {
+export default function QrisModal({ invoiceId, qrisImage, expiredAt, sessionId, onSukses, onTutup }) {
   const [status, setStatus] = useState('PENDING'); // PENDING | SUCCESS | EXPIRED
   const [sisaDetik, setSisaDetik] = useState(0);
 
@@ -22,7 +22,7 @@ export default function QrisModal({ invoiceId, qrisImage, expiredAt, onSukses, o
   const pollStatus = useCallback(async () => {
     if (status !== 'PENDING' || !invoiceId) return;
     try {
-      const res = await paymentAPI.cekStatusInvoice(invoiceId);
+      const res = await paymentAPI.cekStatusInvoice(invoiceId, sessionId);
       if (res.status === 'SUCCESS') {
         setStatus('SUCCESS');
         setTimeout(() => onSukses(), 1500);
@@ -32,7 +32,7 @@ export default function QrisModal({ invoiceId, qrisImage, expiredAt, onSukses, o
     } catch (err) {
       // Abaikan error 429 — tunggu interval berikutnya
     }
-  }, [invoiceId, status, onSukses]);
+  }, [invoiceId, sessionId, status, onSukses]);
 
   useEffect(() => {
     if (status !== 'PENDING') return;

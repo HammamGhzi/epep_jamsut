@@ -6,6 +6,7 @@ const { unggahFoto, unggahVideo, hapusFoto, hapusVideo } = require('../lib/cloud
 const cache = require('../lib/menfesCache');
 const { parsePaging } = require('../lib/paging');
 const { statusBuka, JAM_BUKA } = require('./siteController');
+const { klaimPayment } = require('./paymentController');
 
 // ── Batas foto pengirim ─────────────────────────────────────────────────────
 // JPG/PNG saja — dua-satunya format yang diterima children container
@@ -126,7 +127,8 @@ async function submitMenfes(req, res) {
       video = form.getAll('video').find((f) => f instanceof File) || null;
     }
 
-    const { message, senderName, senderInfo } = fields;
+    const { message, senderName, senderInfo, paymentSessionId } = fields;
+    const sesiBayar = typeof paymentSessionId === 'string' ? paymentSessionId.trim() : '';
 
     // Lagu opsional — dinormalisasi SEBELUM upload foto dan pembuatan baris.
     let music = null;
@@ -202,6 +204,7 @@ async function submitMenfes(req, res) {
     // yang bisa dipalsukan client.
     const ipHash = hashIp(req.ip);
     let berbayar = false;
+    let paymentInvoiceNumber = null;
 
     // ── Batas 3x per hari per IP ─────────────────────────────────────────────
     // Cek database langsung (bukan in-memory) supaya akurat di multi-instance.
@@ -231,25 +234,27 @@ async function submitMenfes(req, res) {
 
       if (jumlahHariIni >= batasGratis) {
         if (paymentAktif) {
-          // Cek apakah ada payment SUCCESS yang belum dipakai
-          const prismaPayment = require('../lib/prisma');
-          const WIB_MS = 7 * 60 * 60 * 1000;
-          const nowWib2 = now.getTime() + WIB_MS;
-          const awalWib = new Date(nowWib2 - (nowWib2 % (24 * 60 * 60 * 1000)) - WIB_MS);
-          const paymentOk = await prismaPayment.payment.findFirst({
-            where: { ipHash, status: 'SUCCESS', paidAt: { gte: awalWib }, usedAt: null },
-          });
+          // Cari payment SUCCESS yang belum dipakai. Token sesi didahulukan:
+          // IP bisa berubah antara bayar (WiFi) dan kirim (data seluler).
+          // Fallback ipHash hanya untuk browser lama yang belum punya token.
+          const syarat = { status: 'SUCCESS', paidAt: { gte: tengahMalamWib }, usedAt: null };
+          let paymentOk = null;
+          if (sesiBayar) {
+            paymentOk = await prisma.payment.findFirst({
+              where: { ...syarat, sessionId: sesiBayar },
+            });
+          }
           if (!paymentOk) {
+            paymentOk = await prisma.payment.findFirst({ where: { ...syarat, ipHash } });
+          }
+          // Klaim atomik: dua submit bersamaan tidak bisa memakai invoice yang sama.
+          paymentInvoiceNumber = paymentOk ? await klaimPayment(paymentOk) : null;
+          if (!paymentInvoiceNumber) {
             return res.status(429).json({
               error: 'Kamu sudah mengirim 1 menfes gratis hari ini. Bayar Rp 1.000 untuk kirim lagi.',
               perluBayar: true,
             });
           }
-          // Ada payment valid — tandai sudah dipakai
-          await prismaPayment.payment.update({
-            where: { id: paymentOk.id },
-            data: { usedAt: new Date() },
-          });
           berbayar = true;
         } else {
           return res.status(429).json({
@@ -293,6 +298,7 @@ async function submitMenfes(req, res) {
           status: 'PENDING',
           ipHash,
           berbayar,
+          paymentInvoiceNumber,
           fotoUrls: urlFotos,
           videoUrl: urlVideo,
           // Tanpa lagu: kolomnya TIDAK disentuh sama sekali (nullable JSON —
