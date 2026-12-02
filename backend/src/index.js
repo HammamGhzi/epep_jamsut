@@ -212,16 +212,21 @@ app.use((err, req, res, next) => {
 });
 
 // ─── Start Server ─────────────────────────────────────────────────────────────
-app.listen(PORT, () => {
-  console.log(`🚀 Server berjalan di http://localhost:${PORT}`);
-  console.log(`🌍 Environment: ${process.env.NODE_ENV}`);
+// Test require app ini lalu app.listen(0) sendiri. Tanpa guard ini, tiap test
+// menyalakan bot Telegram/WA kedua dengan kredensial produksi (409 getUpdates,
+// session WA bentrok → Bad MAC di instance Render).
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`🚀 Server berjalan di http://localhost:${PORT}`);
+    console.log(`🌍 Environment: ${process.env.NODE_ENV}`);
 
-  // Init Telegram bot setelah server jalan
-  initBot();
-  registerTelegramCallbacks();
-  
-  // Init WhatsApp bot setelah server jalan
-  initWa();
-});
+    // Init Telegram bot setelah server jalan
+    initBot();
+    registerTelegramCallbacks();
+    
+    // Init WhatsApp bot setelah server jalan
+    initWa();
+  });
+}
 
 module.exports = app;
