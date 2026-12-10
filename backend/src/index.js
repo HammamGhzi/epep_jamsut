@@ -6,6 +6,17 @@ console.log('[ENV] cwd:', process.cwd());
 console.log('[ENV] GROQ exists:', !!process.env.GROQ_API_KEY);
 console.log('[ENV] /etc/secrets exists:', (() => { try { require('fs').readdirSync('/etc/secrets'); return true; } catch { return false; } })());
 console.log('[ENV] /etc/secrets files:', (() => { try { return require('fs').readdirSync('/etc/secrets').join(', '); } catch { return 'tidak ada'; } })());
+// Baileys kadang melempar promise internal tanpa catch (mis. gagal kirim retry
+// request ke WA saat ada pesan yang gagal didekripsi). Node mematikan prosesnya
+// dan Render cuma menampilkan "Exited with status 1". Satu pesan rusak tidak
+// boleh menjatuhkan server + bot, jadi error-nya dicatat saja.
+process.on('unhandledRejection', (err) => {
+  console.error('❌ Unhandled rejection (proses tetap jalan):', err?.stack || err);
+});
+process.on('uncaughtException', (err) => {
+  console.error('❌ Uncaught exception (proses tetap jalan):', err?.stack || err);
+});
+
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
