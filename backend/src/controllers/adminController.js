@@ -602,7 +602,7 @@ async function postMenfesToWa(req, res) {
         }
         postIgToken = waPublish.buatToken({
           id: menfes.id,
-          files: tersimpan.map((s) => s.namaFile),
+          files: tersimpan.map((s) => s.url || s.namaFile),
         });
         // Kalau env base URL belum diisi di Render, pakai host request sendiri.
         // Tanpa ini postIgUrl null dan tombol + link TIDAK dikirim sama sekali.

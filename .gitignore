@@ -56,3 +56,9 @@ frontend/*-verification.png
 # Sesi WA = kredensial WhatsApp. Simpan di Render Secret File, jangan di Git.
 backend/wa-session/
 backend/wa-session.json
+
+# Dokumen/setup lokal (diminta jangan dipush)
+.env.example
+backend/.env.example
+frontend/.env.example
+README.md

@@ -1,4 +1,5 @@
 const express = require('express');
+const rateLimit = require('express-rate-limit');
 const waPublish = require('../services/waPublish');
 const igApi = require('../services/instagramApi');
 const cache = require('../lib/menfesCache');
@@ -6,6 +7,14 @@ const adminCache = require('../lib/adminCache');
 const prisma = require('../lib/prisma');
 
 const router = express.Router();
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: 'Terlalu banyak percobaan. Coba lagi nanti.',
+});
+router.use(limiter);
 
 function escapeHtml(teks) {
   return String(teks ?? '').replace(/[&<>"']/g, (c) => ({
@@ -39,18 +48,17 @@ router.get('/:token', async (req, res) => {
     where: { id: isi.id },
     select: { message: true },
   });
-  const caption = `${menfes?.message || ''}\n\n-katt`;
+  const preview = String(menfes?.message || '').trim();
+  const singkat = preview.length > 120 ? `${preview.slice(0, 120)}...` : preview;
 
   res.type('html').send(halaman('Post ke Instagram', `
     <h1>Post ke Instagram?</h1>
-    <p>Kartu hasil Export WA akan dipublish ke feed <strong>@harkatfess</strong>
-    dengan caption otomatis:</p>
-    <pre style="white-space:pre-wrap;background:#f3f4f6;padding:1rem;border-radius:.5rem"
-    >${escapeHtml(caption)}</pre>
+    <p>Kartu hasil Export WA akan dipublish ke feed <strong>@harkatfess</strong>.</p>
+    <p><strong>Preview pesan:</strong> ${escapeHtml(singkat || '(kosong)')}</p>
+    <p class="muted">Caption final akan memakai isi menfes + tanda <code>-katt</code>.</p>
     <form method="post" action="/api/wa/post-ig/${escapeHtml(req.params.token)}">
       <button type="submit">Post ke IG</button>
-    </form>
-    <p><a href="/api/wa/post-ig/${escapeHtml(req.params.token)}">Muat ulang halaman ini</a></p>`));
+    </form>`));
 });
 
 router.post('/:token', async (req, res) => {
@@ -76,7 +84,7 @@ router.post('/:token', async (req, res) => {
     console.error('WA -> IG publish error:', err.kode || '-', err.message);
     res.status(status).type('html').send(halaman('Gagal', `
       <h1>Gagal memposting</h1><p>${escapeHtml(err.message)}</p>
-      <p><a href="/api/wa/post-ig/${escapeHtml(req.params.token)}">Coba lagi</a></p>`));
+      <p>Kalau tautan sudah dipakai/kedaluwarsa, Export WA lagi dari dashboard.</p>`));
   }
 });
 

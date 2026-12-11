@@ -43,11 +43,12 @@ const PORT = process.env.PORT || 3001;
 // proxy di depan aplikasi supaya req.ip memakai X-Forwarded-For yang benar.
 // Tanpa ini, SEMUA permintaan dari satu proxy terhitung sebagai satu IP:
 // rate limit jadi tidak berguna.
-// Render + Cloudflare punya 3 hop proxy:
+// Render + Cloudflare punya 3 hop proxy (default 3):
 // XFF: [IP user asli], [Cloudflare], [Render LB internal]
 // trust proxy: 3 → Express skip 3 IP dari kanan dan ambil berikutnya
-// sebagai req.ip, yaitu IP user asli.
-app.set('trust proxy', 3);
+// sebagai req.ip, yaitu IP user asli. Override lewat TRUST_PROXY bila topologi beda.
+const trustProxy = process.env.TRUST_PROXY;
+app.set('trust proxy', trustProxy == null || trustProxy === '' ? 3 : (/^-?\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy));
 
 // ─── Debug IP (hapus setelah verifikasi di production) ───────────────────────
 if (process.env.DEBUG_IP === 'true') {

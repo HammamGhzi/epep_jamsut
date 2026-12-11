@@ -30,10 +30,9 @@ const path = require('path');
 const crypto = require('crypto');
 const prisma = require('../lib/prisma');
 const ig = require('./instagramApi');
+const { unggahFoto, hapusFoto } = require('../lib/cloudinary');
 
-// Letak upload. Harus sama dengan yang dilayani express.static di src/index.js,
-// yang menunjuk ../uploads relatif terhadap src/. resolved di sini supaya tidak
-// bergantung pada process.cwd(), yang berbeda antara server dan skrip.
+// Fallback lokal lama (dipakai hanya bila Cloudinary belum dikonfigurasi).
 const UPLOAD_DIR = path.resolve(__dirname, '..', '..', 'uploads', 'ig');
 
 // Instagram hanya menerima JPEG dan PNG untuk feed.
@@ -120,20 +119,19 @@ function periksaGambar(buffer, mimeType) {
  */
 async function simpanGambar(buffer, mimeType, menfesId) {
   const ext = periksaGambar(buffer, mimeType);
-
-  await fs.mkdir(UPLOAD_DIR, { recursive: true });
-
-  // id menfes sudah UUID dari database, tapi tetap disanitasi defensif supaya
-  // perubahan di masa depan tidak ikut membuka celah path traversal.
   const akar = String(menfesId).replace(/[^a-zA-Z0-9_-]/g, '');
   const namaFile = `${akar}-${crypto.randomBytes(6).toString('hex')}.${ext}`;
 
-  await fs.writeFile(path.join(UPLOAD_DIR, namaFile), buffer);
+  // Prioritas: Cloudinary (persisten). Fallback ke disk lokal kalau env belum ada.
+  if (process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET) {
+    const publicId = `ig/${akar}-${crypto.randomBytes(6).toString('hex')}`;
+    const hasil = await unggahFoto(buffer, mimeType, publicId, ext);
+    return { namaFile: publicId, url: hasil.url };
+  }
 
-  return {
-    namaFile,
-    url: `${baseUrlPublik()}/uploads/ig/${namaFile}`,
-  };
+  await fs.mkdir(UPLOAD_DIR, { recursive: true });
+  await fs.writeFile(path.join(UPLOAD_DIR, namaFile), buffer);
+  return { namaFile, url: `${baseUrlPublik()}/uploads/ig/${namaFile}` };
 }
 
 /**
