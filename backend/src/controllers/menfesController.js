@@ -6,7 +6,7 @@ const { unggahFoto, unggahVideo, hapusFoto, hapusVideo } = require('../lib/cloud
 const cache = require('../lib/menfesCache');
 const { parsePaging } = require('../lib/paging');
 const { statusBuka, JAM_BUKA } = require('./siteController');
-const { klaimPayment } = require('./paymentController');
+const { klaimPayment, lepasKlaimPayment } = require('./paymentController');
 
 // ── Batas foto pengirim ─────────────────────────────────────────────────────
 // JPG/PNG saja — dua-satunya format yang diterima children container
@@ -324,11 +324,14 @@ async function submitMenfes(req, res) {
         id: menfes.id,
       });
     } catch (gagal) {
-      // Proses gagal SEBELUM baris jadi: buang aset Cloudinary yatim supaya
-      // tidak menumpuk sebagai sampah.
+      // Proses gagal SEBELUM baris jadi: buang aset yatim dan lepas klaim
+      // invoice supaya pembayaran sukses tidak "kepakai" tanpa menfes tersimpan.
       if (!barisJadi) {
         for (const u of urlFotos) hapusFoto(u).catch(() => {});
         if (urlVideo) hapusVideo(urlVideo).catch(() => {});
+        lepasKlaimPayment(paymentInvoiceNumber).catch((err) =>
+          console.error('Lepas klaim payment gagal (non-fatal):', err.message)
+        );
       }
       throw gagal;
     }

@@ -103,20 +103,28 @@ app.use(cors({
 }));
 
 // ─── Body Parser ──────────────────────────────────────────────────────────────
-// Simpan raw body untuk verifikasi webhook Dongtube — HANYA untuk payment
-// notification endpoint (satu-satunya yang pakai req.rawBody). Middleware ini
-// menyerap request body stream, jadi dipasang selektif supaya parser multipart
-// di routes/menfes.js tetap bisa membaca body-nya.
-app.use('/api/payment', (req, res, next) => {
-  if (req.path === '/notification') {
-    let data = '';
-    req.on('data', chunk => { data += chunk; });
-    req.on('end', () => { req.rawBody = data; });
+// Webhook payment butuh byte mentah untuk verifikasi HMAC. Route ini diparse
+// sendiri (raw -> simpan Buffer -> parse JSON) supaya tidak ikut jalur
+// express.json() global dan signature dihitung dari byte yang sama persis.
+app.use('/api/payment/notification', express.raw({ type: '*/*', limit: '1mb' }));
+app.use('/api/payment/notification', (req, res, next) => {
+  req.rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
+  try {
+    req.body = req.rawBody.length ? JSON.parse(req.rawBody.toString('utf8')) : {};
+    next();
+  } catch {
+    return res.status(400).json({ error: 'Body JSON tidak valid.' });
   }
-  next();
 });
-app.use(express.json({ limit: '1mb' }));
-app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+
+const jsonParser = express.json({ limit: '1mb' });
+app.use((req, res, next) => (
+  req.originalUrl.startsWith('/api/payment/notification') ? next() : jsonParser(req, res, next)
+));
+const urlencodedParser = express.urlencoded({ extended: true, limit: '1mb' });
+app.use((req, res, next) => (
+  req.originalUrl.startsWith('/api/payment/notification') ? next() : urlencodedParser(req, res, next)
+));
 
 // ─── Unggah gambar untuk publikasi Instagram ──────────────────────────────────
 // SATU-SATUNYA route yang dipasang DI ATAS body parser global, dan itu wajib.
@@ -154,22 +162,8 @@ app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 // mendapat 200 saat service sehat; sebelumnya route ini ikut kena globalLimiter
 // dan bisa membalas 429, yang membuat Render menandai service unhealthy.
 app.get('/api/health', (req, res) => {
-  const allEnvKeys = Object.keys(process.env).filter(k => k.includes('GROQ') || k.includes('GEMINI') || k.includes('OPENROUTER') || k.includes('API') || k.includes('DOKU'));
   res.json({
     status: 'ok',
-    app: 'Menfes Harkat Nekat',
-    version: 'chatbot-ai-fallback',
-    telegram: !!process.env.TELEGRAM_BOT_TOKEN,
-    whatsapp: !!process.env.WA_ADMIN_NUMBER,
-    groq: !!process.env.GROQ_API_KEY,
-    gemini: !!process.env.GEMINI_API_KEY,
-    openrouter: !!process.env.OPENROUTER_API_KEY,
-    doku: !!process.env.DOKU_CLIENT_ID,
-    doku_len: (process.env.DOKU_CLIENT_ID || '').length,
-    groq_len: (process.env.GROQ_API_KEY || '').length,
-    gemini_len: (process.env.GEMINI_API_KEY || '').length,
-    openrouter_len: (process.env.OPENROUTER_API_KEY || '').length,
-    env_keys_found: allEnvKeys,
     timestamp: new Date().toISOString(),
   });
 });

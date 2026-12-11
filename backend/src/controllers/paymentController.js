@@ -226,17 +226,23 @@ async function buatPayment(req, res) {
 async function notifikasiPayment(req, res) {
   try {
     const apiKey = process.env.DONGTUBE_API_KEY;
-    const rawBody = req.rawBody || JSON.stringify(req.body);
+    const rawBody = Buffer.isBuffer(req.rawBody) ? req.rawBody : null;
 
-    // Verifikasi signature
+    // Verifikasi signature: kalau API key aktif, signature WAJIB ada dan benar.
     if (apiKey) {
+      if (!rawBody) {
+        console.warn('[Payment] Raw body webhook tidak tersedia, webhook ditolak');
+        return res.sendStatus(401);
+      }
       const expected = 'sha256=' + crypto
         .createHmac('sha256', apiKey)
         .update(rawBody)
         .digest('hex');
-      const received = req.headers['x-signature'];
-      if (received && expected !== received) {
-        console.warn('[Payment] Signature tidak valid, abaikan webhook');
+      const received = String(req.headers['x-signature'] || '');
+      const a = Buffer.from(expected);
+      const b = Buffer.from(received);
+      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        console.warn('[Payment] Signature tidak valid/kosong, abaikan webhook');
         return res.sendStatus(401);
       }
     }
@@ -310,4 +316,12 @@ async function klaimPayment(payment) {
   return hasil.count === 1 ? payment.invoiceNumber : null;
 }
 
-module.exports = { cekStatusBayar, buatPayment, notifikasiPayment, statusPayment, klaimPayment };
+async function lepasKlaimPayment(invoiceNumber) {
+  if (!invoiceNumber) return;
+  await prisma.payment.updateMany({
+    where: { invoiceNumber, usedAt: { not: null } },
+    data: { usedAt: null },
+  });
+}
+
+module.exports = { cekStatusBayar, buatPayment, notifikasiPayment, statusPayment, klaimPayment, lepasKlaimPayment };

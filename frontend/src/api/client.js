@@ -53,8 +53,8 @@ export function tangani401(status) {
   localStorage.removeItem('admin_token');
   localStorage.removeItem('admin_user');
   // Redirect ke login jika bukan di halaman login
-  if (!window.location.pathname.includes('/admin/login')) {
-    window.location.href = '/admin/login';
+  if (!window.location.pathname.includes('/4613a76adb4fb2dc/login')) {
+    window.location.href = '/4613a76adb4fb2dc/login';
   }
 }
 

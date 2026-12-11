@@ -27,7 +27,7 @@
     "test:ig": "node test-instagram-api.cjs",
     "test:ig-publish": "node test-ig-publish.cjs",
     "test:ig-route": "node test-ig-route.cjs",
-    "test: approve": "node test-approve.cjs",
+    "test:approve": "node test-approve.cjs",
     "test:site": "node test-site.cjs",
     "test:foto": "node test-foto.cjs",
     "test:music": "node test-music.cjs",
