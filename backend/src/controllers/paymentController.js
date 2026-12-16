@@ -1,21 +1,16 @@
 const crypto = require('crypto');
 const prisma = require('../lib/prisma');
+const {
+  hashIp,
+  awalHariIniWib,
+  bacaIdentitasKuota,
+  terbitkanDeviceToken,
+  hitungKirimanHariIni,
+} = require('../lib/quotaDevice');
 
 const DONGTUBE_BASE_URL = 'https://dongtube.mom';
 const HARGA_MENFES = 1000; // Rp 1.000
 const GRATIS_PER_HARI = 1; // Kiriman pertama gratis
-
-function hashIp(ip) {
-  if (!ip) return null;
-  return crypto.createHash('sha256').update(ip + process.env.JWT_SECRET).digest('hex').substring(0, 16);
-}
-
-function awalHariIniWib() {
-  const now = new Date();
-  const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
-  const nowWib = now.getTime() + WIB_OFFSET_MS;
-  return new Date(nowWib - (nowWib % (24 * 60 * 60 * 1000)) - WIB_OFFSET_MS);
-}
 
 /**
  * Tanya status invoice ke Dongtube. null kalau tidak bisa dipastikan
@@ -65,29 +60,40 @@ async function cekStatusBayar(req, res) {
     }
 
     const awal = awalHariIniWib();
-
-    const ipHash = hashIp(req.ip);
-    if (!ipHash) return res.json({ perluBayar: false, sudahBayar: false });
+    const identitas = bacaIdentitasKuota(req);
+    const { ipHash, fpHash } = identitas;
+    const { deviceToken, deviceHash } = terbitkanDeviceToken(req, res, identitas);
+    if (!ipHash && !deviceHash) return res.json({ perluBayar: false, sudahBayar: false, deviceToken });
 
     // Webhook bisa hilang — sinkronkan dulu invoice PENDING milik IP ini supaya
     // pembayaran yang sudah lunas tidak terbaca sebagai "belum bayar".
-    const pending = await prisma.payment.findMany({
-      where: {
-        ipHash,
-        status: 'PENDING',
-        createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 5,
-    });
-    for (const pm of pending) await sinkronPayment(pm);
+    if (ipHash) {
+      const pending = await prisma.payment.findMany({
+        where: {
+          ipHash,
+          status: 'PENDING',
+          createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 5,
+      });
+      for (const pm of pending) await sinkronPayment(pm);
+    }
 
-    const jumlahKiriman = await prisma.menfes.count({
-      where: { ipHash, createdAt: { gte: awal } },
+    const jumlahKiriman = await hitungKirimanHariIni(prisma, {
+      awal,
+      ipHash,
+      deviceHash,
+      fpHash,
     });
 
     if (jumlahKiriman < GRATIS_PER_HARI) {
-      return res.json({ perluBayar: false, sudahBayar: false, sisaGratis: GRATIS_PER_HARI - jumlahKiriman });
+      return res.json({
+        perluBayar: false,
+        sudahBayar: false,
+        sisaGratis: GRATIS_PER_HARI - jumlahKiriman,
+        deviceToken,
+      });
     }
 
     // Kuota gratis sudah habis. Token sesi didahulukan supaya invoice yang
@@ -149,7 +155,7 @@ async function cekStatusBayar(req, res) {
       });
     }
 
-    return res.json({ perluBayar: true, sudahBayar: false });
+    return res.json({ perluBayar: true, sudahBayar: false, deviceToken });
   } catch (err) {
     console.error('Cek status bayar error:', err);
     res.status(500).json({ error: 'Gagal cek status pembayaran.' });

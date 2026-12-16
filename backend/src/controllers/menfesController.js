@@ -7,6 +7,12 @@ const cache = require('../lib/menfesCache');
 const { parsePaging } = require('../lib/paging');
 const { statusBuka, JAM_BUKA } = require('./siteController');
 const { klaimPayment, lepasKlaimPayment } = require('./paymentController');
+const {
+  awalHariIniWib,
+  bacaIdentitasKuota,
+  terbitkanDeviceToken,
+  hitungKirimanHariIni,
+} = require('../lib/quotaDevice');
 
 // ── Batas foto pengirim ─────────────────────────────────────────────────────
 // JPG/PNG saja — dua-satunya format yang diterima children container
@@ -74,14 +80,6 @@ function normalisasiMusic(mentah) {
       duration: Number.isFinite(m.duration) && m.duration >= 0 ? Math.round(m.duration) : null,
     },
   };
-}
-
-/**
- * Hash IP address untuk anti-spam tanpa menyimpan IP asli
- */
-function hashIp(ip) {
-  if (!ip) return null;
-  return crypto.createHash('sha256').update(ip + process.env.JWT_SECRET).digest('hex').substring(0, 16);
 }
 
 /**
@@ -199,32 +197,28 @@ async function submitMenfes(req, res) {
       });
     }
 
-    // Ambil IP pengirim (di-hash untuk privasi).
-    // req.ip sudah memperhitungkan 'trust proxy', jadi bukan header mentah
-    // yang bisa dipalsukan client.
-    const ipHash = hashIp(req.ip);
+    // Ambil identitas pengirim untuk kuota hybrid (signed deviceToken + ipHash + fpHash).
+    const identitas = bacaIdentitasKuota(req, fields);
+    const { ipHash, fpHash } = identitas;
+    const { deviceToken, deviceHash } = terbitkanDeviceToken(req, res, identitas);
     let berbayar = false;
     let paymentInvoiceNumber = null;
 
-    // ── Batas 3x per hari per IP ─────────────────────────────────────────────
+    // ── Batas kuota harian per device/IP ─────────────────────────────────────
     // Cek database langsung (bukan in-memory) supaya akurat di multi-instance.
     // Semua status dihitung (PENDING, APPROVED, maupun yang ditolak) — kuota
     // tidak dikembalikan meski kiriman sebelumnya ditolak admin.
     //
     // "Hari ini" dihitung dalam WIB (UTC+7): tengah malam WIB = 17:00 UTC hari
-    // sebelumnya. tanpa koreksi timezone, setHours(0,0,0,0) pakai UTC dan
-    // membuat kuota reset jam 07:00 WIB, bukan tengah malam.
-    if (ipHash) {
-      const now = new Date();
-      // Offset WIB dalam milidetik
-      const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
-      // Waktu sekarang dalam WIB sebagai angka
-      const nowWib = now.getTime() + WIB_OFFSET_MS;
-      // Tengah malam WIB hari ini (00:00:00 WIB) dalam UTC
-      const tengahMalamWib = new Date(nowWib - (nowWib % (24 * 60 * 60 * 1000)) - WIB_OFFSET_MS);
+    // sebelumnya.
+    if (ipHash || deviceHash) {
+      const tengahMalamWib = awalHariIniWib();
 
-      const jumlahHariIni = await prisma.menfes.count({
-        where: { ipHash, createdAt: { gte: tengahMalamWib } },
+      const jumlahHariIni = await hitungKirimanHariIni(prisma, {
+        awal: tengahMalamWib,
+        ipHash,
+        deviceHash,
+        fpHash,
       });
 
       // Kalau payment aktif: gratis 1x, ke-2 dst harus sudah bayar
@@ -297,6 +291,8 @@ async function submitMenfes(req, res) {
           senderInfo: senderInfo?.trim()?.substring(0, 200) || null,
           status: 'PENDING',
           ipHash,
+          deviceHash,
+          fpHash,
           berbayar,
           paymentInvoiceNumber,
           fotoUrls: urlFotos,
@@ -322,6 +318,7 @@ async function submitMenfes(req, res) {
       res.status(201).json({
         message: 'Menfes berhasil dikirim! Menunggu persetujuan admin.',
         id: menfes.id,
+        deviceToken,
       });
     } catch (gagal) {
       // Proses gagal SEBELUM baris jadi: buang aset yatim dan lepas klaim

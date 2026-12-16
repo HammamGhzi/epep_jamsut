@@ -1,4 +1,5 @@
 import api, { BASE_URL, CHATBOT_BASE_URL, ambilToken, tangani401 } from './client';
+import { deviceTokenAPI, headerKuotaDevice } from '../utils/deviceQuota';
 
 // ─── Auth ──────────────────────────────────────────────────────────────────
 export const authAPI = {
@@ -27,14 +28,19 @@ export const menfesAPI = {
   // eksplisit membuat transformRequest mempertahankan FormData apa adanya;
   // adapter lalu membuang header itu lagi supaya browser memasang boundary.
   // Submit tanpa foto tetap JSON biasa, persis seperti sebelumnya.
-  submit: (data, config) => {
+  submit: async (data, config) => {
     const berfoto = typeof FormData !== 'undefined' && data instanceof FormData;
-    return api.post('/menfes', data, berfoto
-      ? {
-          ...config,
-          headers: { 'Content-Type': 'multipart/form-data', ...(config?.headers || {}) },
-        }
-      : config);
+    const deviceHeaders = await headerKuotaDevice();
+    const res = await api.post('/menfes', data, {
+      ...config,
+      headers: {
+        ...(berfoto ? { 'Content-Type': 'multipart/form-data' } : {}),
+        ...deviceHeaders,
+        ...(config?.headers || {}),
+      },
+    });
+    if (res.data?.deviceToken) deviceTokenAPI.simpan(res.data.deviceToken);
+    return res;
   },
 
   getApproved: (page = 1, limit = 10) =>
@@ -94,11 +100,16 @@ export const sesiBayarAPI = {
 };
 
 export const paymentAPI = {
-  cekStatus: () => {
+  cekStatus: async () => {
     const sessionId = sesiBayarAPI.ambil();
     const query = sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : '';
-    return fetch(`${CHATBOT_BASE_URL}/payment/check${query}`, { credentials: 'include' })
-      .then(r => r.json());
+    const deviceHeaders = await headerKuotaDevice();
+    const data = await fetch(`${CHATBOT_BASE_URL}/payment/check${query}`, {
+      credentials: 'include',
+      headers: deviceHeaders,
+    }).then(r => r.json());
+    if (data?.deviceToken) deviceTokenAPI.simpan(data.deviceToken);
+    return data;
   },
 
   buatPayment: () =>
