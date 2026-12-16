@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const prisma = require('../lib/prisma');
 
-const DONGTUBE_BASE_URL = 'https://dongtube.us.ci';
+const DONGTUBE_BASE_URL = 'https://dongtube.mom';
 const HARGA_MENFES = 1000; // Rp 1.000
 const GRATIS_PER_HARI = 1; // Kiriman pertama gratis
 
