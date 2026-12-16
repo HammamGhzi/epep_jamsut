@@ -21,11 +21,8 @@ function hashIp(ip) {
   return hashNilai(ip);
 }
 
-function awalHariIniWib() {
-  const now = new Date();
-  const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
-  const nowWib = now.getTime() + WIB_OFFSET_MS;
-  return new Date(nowWib - (nowWib % (24 * 60 * 60 * 1000)) - WIB_OFFSET_MS);
+function batas24JamLalu() {
+  return new Date(Date.now() - 24 * 60 * 60 * 1000);
 }
 
 function tandaTanganId(id) {
@@ -136,7 +133,9 @@ function terbitkanDeviceToken(req, res, identitas) {
 }
 
 /**
- * Hitung jumlah kiriman hari ini dengan logika Smart Hybrid:
+ * Hitung jumlah kiriman gratis dalam 24 jam terakhir dengan logika Smart Hybrid:
+ * - Hanya menghitung kiriman gratis (berbayar: false) supaya kiriman berbayar
+ *   tidak ikut menunda waktu reset 24 jam jatah gratis berikutnya.
  * - Cocok deviceHash (tahan gonta-ganti IP CGNAT seluler)
  * - ATAU cocok ipHash + fpHash sekaligus (tahan Incognito/hapus cookie tanpa
  *   memblokir user lain di WiFi kampus bersama)
@@ -155,6 +154,7 @@ async function hitungKirimanHariIni(prisma, { awal, ipHash, deviceHash, fpHash }
 
   return prisma.menfes.count({
     where: {
+      berbayar: false,
       createdAt: { gte: awal },
       OR: kondisi,
     },
@@ -163,7 +163,7 @@ async function hitungKirimanHariIni(prisma, { awal, ipHash, deviceHash, fpHash }
 
 module.exports = {
   hashIp,
-  awalHariIniWib,
+  batas24JamLalu,
   bacaIdentitasKuota,
   terbitkanDeviceToken,
   hitungKirimanHariIni,

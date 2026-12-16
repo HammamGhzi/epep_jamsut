@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const prisma = require('../lib/prisma');
 const {
   hashIp,
-  awalHariIniWib,
+  batas24JamLalu,
   bacaIdentitasKuota,
   terbitkanDeviceToken,
   hitungKirimanHariIni,
@@ -59,7 +59,7 @@ async function cekStatusBayar(req, res) {
       return res.json({ perluBayar: false, sudahBayar: false });
     }
 
-    const awal = awalHariIniWib();
+    const awal = batas24JamLalu();
     const identitas = bacaIdentitasKuota(req);
     const { ipHash, fpHash } = identitas;
     const { deviceToken, deviceHash } = terbitkanDeviceToken(req, res, identitas);

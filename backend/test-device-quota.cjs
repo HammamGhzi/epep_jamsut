@@ -16,6 +16,7 @@ const prismaPalsu = {
       const awal = where?.createdAt?.gte || new Date(0);
       const orList = where?.OR || [];
       return barisMenfes.filter((row) => {
+        if (where?.berbayar !== undefined && row.berbayar !== where.berbayar) return false;
         if (row.createdAt < awal) return false;
         if (orList.length === 0) return true;
         return orList.some((cond) =>
@@ -128,6 +129,24 @@ function buatRes() {
     headers: { 'x-device-fp': 'fp-android-samsung-a55' },
   }, rIncognito);
   check('Incognito (tanpa token) di HP & IP sama ditolak 429', rIncognito.kode === 429 && rIncognito.body?.perluBayar === true);
+
+  // 6. Rolling 24 jam: kiriman gratis 24 jam 1 menit lalu + kiriman berbayar 5 jam lalu -> gratis lagi!
+  barisMenfes[0].createdAt = new Date(Date.now() - (24 * 60 + 1) * 60 * 1000);
+  barisMenfes.push({
+    id: 'm-paid',
+    createdAt: new Date(Date.now() - 5 * 60 * 60 * 1000),
+    ipHash: barisMenfes[0].ipHash,
+    deviceHash: barisMenfes[0].deviceHash,
+    fpHash: barisMenfes[0].fpHash,
+    berbayar: true,
+  });
+  const rRolling24 = buatRes();
+  await cekStatusBayar({
+    ip: '114.10.1.1',
+    headers: { 'x-device-token': tokenHp1, 'x-device-fp': 'fp-android-samsung-a55' },
+    query: {},
+  }, rRolling24);
+  check('rolling 24 jam lewat + ada kiriman berbayar -> gratis lagi', rRolling24.body?.perluBayar === false && rRolling24.body?.sisaGratis === 1);
 
   const gagal = hasil.filter((h) => !h.pass);
   if (gagal.length > 0) process.exit(1);

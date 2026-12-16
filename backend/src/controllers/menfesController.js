@@ -8,7 +8,7 @@ const { parsePaging } = require('../lib/paging');
 const { statusBuka, JAM_BUKA } = require('./siteController');
 const { klaimPayment, lepasKlaimPayment } = require('./paymentController');
 const {
-  awalHariIniWib,
+  batas24JamLalu,
   bacaIdentitasKuota,
   terbitkanDeviceToken,
   hitungKirimanHariIni,
@@ -204,25 +204,25 @@ async function submitMenfes(req, res) {
     let berbayar = false;
     let paymentInvoiceNumber = null;
 
-    // ── Batas kuota harian per device/IP ─────────────────────────────────────
+    // ── Batas kuota rolling 24 jam per device/IP ─────────────────────────────
     // Cek database langsung (bukan in-memory) supaya akurat di multi-instance.
     // Semua status dihitung (PENDING, APPROVED, maupun yang ditolak) — kuota
     // tidak dikembalikan meski kiriman sebelumnya ditolak admin.
     //
-    // "Hari ini" dihitung dalam WIB (UTC+7): tengah malam WIB = 17:00 UTC hari
-    // sebelumnya.
+    // Window dihitung tepat 24 jam ke belakang dari waktu sekarang (rolling),
+    // jadi tiap user reset 24 jam setelah kiriman gratis terakhirnya.
     if (ipHash || deviceHash) {
-      const tengahMalamWib = awalHariIniWib();
+      const batas24Jam = batas24JamLalu();
 
       const jumlahHariIni = await hitungKirimanHariIni(prisma, {
-        awal: tengahMalamWib,
+        awal: batas24Jam,
         ipHash,
         deviceHash,
         fpHash,
       });
 
-      // Kalau payment aktif: gratis 1x, ke-2 dst harus sudah bayar
-      // Kalau payment tidak aktif: limit 3x seperti biasa
+      // Kalau payment aktif: gratis 1x per 24 jam, ke-2 dst harus sudah bayar
+      // Kalau payment tidak aktif: limit 3x per 24 jam seperti biasa
       const paymentAktif = process.env.PAYMENT_ENABLED !== 'false';
       const batasGratis = paymentAktif ? 1 : 3;
 
@@ -231,7 +231,7 @@ async function submitMenfes(req, res) {
           // Cari payment SUCCESS yang belum dipakai. Token sesi didahulukan:
           // IP bisa berubah antara bayar (WiFi) dan kirim (data seluler).
           // Fallback ipHash hanya untuk browser lama yang belum punya token.
-          const syarat = { status: 'SUCCESS', paidAt: { gte: tengahMalamWib }, usedAt: null };
+          const syarat = { status: 'SUCCESS', paidAt: { gte: batas24Jam }, usedAt: null };
           let paymentOk = null;
           if (sesiBayar) {
             paymentOk = await prisma.payment.findFirst({
@@ -245,14 +245,14 @@ async function submitMenfes(req, res) {
           paymentInvoiceNumber = paymentOk ? await klaimPayment(paymentOk) : null;
           if (!paymentInvoiceNumber) {
             return res.status(429).json({
-              error: 'Kamu sudah mengirim 1 menfes gratis hari ini. Bayar Rp 1.000 untuk kirim lagi.',
+              error: 'Kuota 1 menfes gratis per 24 jam sudah terpakai. Bayar Rp 1.000 untuk kirim lagi.',
               perluBayar: true,
             });
           }
           berbayar = true;
         } else {
           return res.status(429).json({
-            error: 'Kamu sudah mengirim 3 menfes hari ini. Coba lagi besok.',
+            error: 'Kamu sudah mencapai batas 3 menfes per 24 jam. Coba lagi nanti.',
           });
         }
       }
